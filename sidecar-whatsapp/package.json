@@ -1,0 +1,24 @@
+{
+  "name": "zero-cost-ai-executive-sidecar-whatsapp",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Optional, opt-in Node.js Baileys WhatsApp Web bridge sidecar for Zero-Cost AI Executive",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "check": "node --check src/index.js && node --check src/config.js && node --check src/middleware/auth.js && node --check src/services/rateLimiter.js && node --check src/services/sendQueue.js && node --check src/services/whatsappClient.js && node --check src/routes/sidecarRoutes.js",
+    "test": "node test/smoke.test.js"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "^7.3.1",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "pino": "^9.5.0",
+    "qrcode": "^1.5.4"
+  }
+}

@@ -1,0 +1,46 @@
+# Environment files (keep secrets out of version control)
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env
+sidecar-whatsapp/.env
+
+# Python virtual environments & caches
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Runtime data, SQLite databases & encryption keys
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+*.master.key
+.master.key
+
+# Node.js dependencies & build outputs
+frontend/node_modules/
+frontend/dist/
+sidecar-whatsapp/node_modules/
+sidecar-whatsapp/data/
+node_modules/
+
+# Android / Gradle build outputs (APK uploaded via GitHub Releases)
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+frontend/android/capacitor-cordova-android-plugins/build/
+frontend/android/.idea/
+*.apk
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db

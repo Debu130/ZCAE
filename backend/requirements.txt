@@ -1,0 +1,29 @@
+# Core Web & Async Runtime
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+pydantic>=2.7.0,<3.0.0
+pydantic-settings>=2.3.0,<3.0.0
+python-multipart>=0.0.9,<1.0.0
+
+# Database (SQLite async, zero external server)
+aiosqlite>=0.20.0,<1.0.0
+
+# HTTP Client (Ollama, Gemini, Groq, OpenRouter, Gmail OAuth, Telegram, Baileys, Enrichment)
+httpx>=0.27.0,<1.0.0
+
+# Security & Encryption (Fernet vault)
+cryptography>=42.0.0,<46.0.0
+
+# PDF Extraction & Local OCR Fallback
+pymupdf>=1.24.0,<2.0.0
+pdfplumber>=0.11.0,<1.0.0
+pytesseract>=0.3.10,<1.0.0
+Pillow>=10.3.0,<12.0.0
+
+# HTML Parsing for optional website enrichment
+beautifulsoup4>=4.12.0,<5.0.0
+
+# Testing & Linting
+pytest>=8.2.0,<9.0.0
+pytest-asyncio>=0.23.0,<1.0.0
+ruff>=0.6.0,<1.0.0

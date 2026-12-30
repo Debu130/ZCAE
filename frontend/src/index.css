@@ -1,0 +1,91 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --zcae-bg: #f8f9fa;
+    --zcae-surface: #ffffff;
+    --zcae-surface-tonal: #f0f4f9;
+    --zcae-primary: #1a73e8;
+    --zcae-primary-container: #d3e3fd;
+    --zcae-on-primary-container: #041e49;
+    --zcae-outline: #e0e2ec;
+    --zcae-text: #1f1f1f;
+    --zcae-text-muted: #5f6368;
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+  }
+
+  html,
+  body {
+    font-family: 'Plus Jakarta Sans', 'Inter', Roboto, -apple-system, BlinkMacSystemFont,
+      'Segoe UI', sans-serif;
+    background-color: var(--zcae-bg);
+    color: var(--zcae-text);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  * {
+    border-color: var(--zcae-outline);
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .pb-nav-safe {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .m3-surface {
+    background-color: #ffffff;
+    border: 1px solid #e8eaed;
+    border-radius: 20px;
+    box-shadow: 0 1px 2px 0 rgba(60, 64, 67, 0.06);
+  }
+
+  .m3-pill {
+    border-radius: 9999px;
+  }
+}
+
+/* Subtle Material scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #dadce0;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #bdc1c6;
+}
