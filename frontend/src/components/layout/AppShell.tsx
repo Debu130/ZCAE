@@ -168,7 +168,7 @@ export function AppShell() {
         )}
 
         <main className="flex-1 p-4 lg:p-6 pb-nav-safe lg:pb-6">
-          <div className="mx-auto max-w-[1280px]">
+          <div key={location.pathname} className="mx-auto max-w-[1280px] zcae-page-enter">
             <ErrorBoundary>
               <Outlet />
             </ErrorBoundary>

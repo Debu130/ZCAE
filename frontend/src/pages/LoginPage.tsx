@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Bot, Lock, ShieldAlert } from 'lucide-react';
+import { Lock, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { Button } from '../components/ui/Button';
 import { Card, CardContent } from '../components/ui/Card';
 import { FieldLabel, Input } from '../components/ui/Input';
+import { ZcaeLogo } from '../components/ui/ZcaeLogo';
 
 export function LoginPage() {
   const { login, status } = useAuth();
@@ -32,9 +33,7 @@ export function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-rail text-white shadow-md">
-            <Bot className="h-6 w-6" />
-          </div>
+          <ZcaeLogo size={56} className="mb-3.5" />
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">
             ZCAE
           </h1>

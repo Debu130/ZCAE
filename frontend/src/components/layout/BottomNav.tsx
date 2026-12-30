@@ -40,13 +40,13 @@ export function BottomNav({ pendingApprovals }: BottomNavProps) {
               key={to}
               to={to}
               onClick={() => void triggerLightHaptic()}
-              className="group flex flex-col items-center justify-center gap-1 py-0.5 text-center select-none"
+              className="group flex flex-col items-center justify-center gap-1 py-0.5 text-center select-none active:scale-95 transition-transform duration-150"
             >
               <div
                 className={cn(
-                  'relative flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200',
+                  'relative flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200 ease-out',
                   isActive
-                    ? 'bg-accent-light text-accent-ink'
+                    ? 'bg-accent-light text-accent-ink shadow-[0_1px_2px_rgba(26,115,232,0.12)]'
                     : 'text-[#5F6368] group-hover:bg-black/5'
                 )}
               >

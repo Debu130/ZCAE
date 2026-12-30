@@ -1,8 +1,21 @@
-# Zero-Cost AI Executive (v1 MVP)
+# ZCAE — Zero-Cost AI Executive
 
-A local-first, zero-cost-first autonomous AI Sales & Deal Closing Agent built with **FastAPI + SQLite (WAL)**, **React 19 + Vite + Tailwind CSS**, and an optional **Node.js Baileys WhatsApp Web sidecar**.
+<p align="left">
+  <img src="frontend/public/brand/zcae-logo.png" alt="ZCAE logo" width="84" />
+</p>
 
-There are **no mandatory paid AI APIs or paid telephony requirements**. All data stays on your machine in SQLite behind a clean `Protocol`-based repository layer so a free-tier cloud DB (Postgres / Supabase / Firestore) can be plugged in later.
+## Download ZCAE (Android APK)
+
+- **Direct Download (Public):** **[Download `ZCAE.apk`](https://github.com/Debu130/ZCAE/raw/main/releases/ZCAE.apk)**
+- Transfer to any Android device, tap to install (*allow Install unknown apps* if prompted), and open **ZCAE**.
+- **Starts ready on-device (Mode B):** Upload PDFs, toggle **Auto AI (free Gemini / Groq / OpenRouter API key)** ↔ **Manual AI (1-click ChatGPT / Gemini handoff)** right on the Home screen, and open native WhatsApp/Gmail/DM drafts with zero server setup.
+- **Optional Mode A (Connected Backend):** Tap **On-Device** in the top bar anytime to connect your local Wi-Fi or tunnel FastAPI backend for OCR, Ollama, Gmail IMAP auto-polling, and optional Baileys sidecar.
+
+---
+
+A local-first, zero-cost-first autonomous AI Sales & Deal Closing Agent built with **FastAPI + SQLite (WAL)**, **React 19 + Vite + Tailwind CSS**, **Capacitor Android APK (`ZCAE`)**, and an optional **Node.js Baileys WhatsApp Web sidecar**.
+
+There are **no mandatory paid AI APIs or paid telephony requirements**. All data stays on your device/machine behind a clean `Protocol`-based repository layer so a free-tier cloud DB (Postgres / Supabase / Firestore) can be plugged in later.
 
 ---
 

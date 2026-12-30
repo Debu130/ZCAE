@@ -10,6 +10,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { cn } from '../../lib/cn';
+import { ZcaeLogo } from '../ui/ZcaeLogo';
 import type { OutreachEngineState } from '../../types/api';
 
 interface SidebarProps {
@@ -61,9 +62,7 @@ export function Sidebar({
       {/* Brand */}
       <div className="flex h-[60px] items-center justify-between border-b border-slate-800 px-4">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gblue text-white font-bold text-sm shadow-sm">
-            Z
-          </div>
+          <ZcaeLogo size={32} className="shrink-0" />
           <div className="min-w-0 leading-tight">
             <p className="truncate text-sm font-semibold text-white tracking-tight">ZCAE</p>
             <p className="truncate text-[10px] font-medium uppercase tracking-wider text-slate-400">

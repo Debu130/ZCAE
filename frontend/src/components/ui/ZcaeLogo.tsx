@@ -1,29 +1,24 @@
+import { cn } from '../../lib/cn';
+
 interface ZcaeLogoProps {
   size?: number;
   className?: string;
 }
 
-/** Minimal geometric Material 3 monogram mark for ZCAE. */
+/** Crisp studio-rendered ZCAE executive hat logo mark. */
 export function ZcaeLogo({ size = 32, className = '' }: ZcaeLogoProps) {
   return (
-    <svg
+    <img
+      src="./brand/zcae-logo.png"
+      alt="ZCAE logo"
       width={size}
       height={size}
-      viewBox="0 0 40 40"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      aria-label="ZCAE logo"
-    >
-      <rect width="40" height="40" rx="12" fill="#1A73E8" />
-      <path
-        d="M12.5 13.5H27.5L13.5 26.5H27.5"
-        stroke="#FFFFFF"
-        strokeWidth="3.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="29.5" cy="11" r="2.6" fill="#D3E3FD" />
-    </svg>
+      draggable={false}
+      style={{ width: size, height: size }}
+      className={cn(
+        'select-none object-cover rounded-[26%] ring-1 ring-black/[0.08] shadow-[0_1px_3px_rgba(15,23,42,0.12)]',
+        className
+      )}
+    />
   );
 }
