@@ -146,10 +146,13 @@ export function Composer({
 
         <div className="flex flex-wrap items-center justify-end gap-2">
           {channel === 'whatsapp_click' && wameUrl && (
-            <a href={wameUrl} target="_blank" rel="noopener noreferrer">
-              <Button size="sm" variant="outline">
-                <ExternalLink className="h-3.5 w-3.5 text-emerald-600" /> Open wa.me
-              </Button>
+            <a
+              href={wameUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-emerald-600" /> Open wa.me
             </a>
           )}
           <Button

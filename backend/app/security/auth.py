@@ -71,11 +71,20 @@ def create_session_token(
     signing_key: bytes,
     ttl_hours: int = 24,
     subject: str = "admin",
+    token_version: int = 0,
+    user_id: str = "default-admin",
 ) -> tuple[str, int]:
     """Create an HMAC-SHA256 signed session token and return (token, expires_at_unix)."""
     now = int(time.time())
     exp = now + max(1, ttl_hours) * 3600
-    payload = {"sub": subject, "iat": now, "exp": exp, "jti": secrets.token_hex(8)}
+    payload = {
+        "sub": subject,
+        "uid": str(user_id or "default-admin"),
+        "iat": now,
+        "exp": exp,
+        "jti": secrets.token_hex(8),
+        "ver": int(token_version),
+    }
     payload_bytes = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     payload_b64 = _b64url_encode(payload_bytes)
     sig = hmac.new(signing_key, payload_b64.encode("ascii"), hashlib.sha256).digest()
@@ -83,8 +92,12 @@ def create_session_token(
     return token, exp
 
 
-def verify_session_token(token: str, signing_key: bytes) -> dict | None:
-    """Verify HMAC signature and expiry. Returns payload dict if valid, else None."""
+def verify_session_token(
+    token: str,
+    signing_key: bytes,
+    expected_version: int | None = None,
+) -> dict | None:
+    """Verify HMAC signature, expiry, and optional server-side token version."""
     if not token or "." not in token:
         return None
     try:
@@ -98,6 +111,8 @@ def verify_session_token(token: str, signing_key: bytes) -> dict | None:
             return None
         exp = int(payload.get("exp", 0))
         if exp <= int(time.time()):
+            return None
+        if expected_version is not None and int(payload.get("ver", 0)) != int(expected_version):
             return None
         return payload
     except Exception:

@@ -71,8 +71,8 @@ def test_hmac_session_token_roundtrip_and_tamper(tmp_path: Path) -> None:
     assert payload is not None
     assert payload["sub"] == "admin"
 
-    # Tampered signature fails verification
-    tampered = token[:-1] + ("A" if token[-1] != "A" else "B")
+    # Tampered signature fails verification (flip a non-padding base64url character)
+    tampered = token[:-2] + ("A" if token[-2] != "A" else "B") + token[-1]
     assert verify_session_token(tampered, signing_key) is None
 
     # Wrong signing key fails verification

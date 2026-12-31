@@ -1,147 +1,93 @@
-# Project: Zero-Cost AI Executive (v1 MVP)
+# Project: Universal AI Platform — ChatGPT Brain Integration (ZCAE)
 
 ## Architecture
-A local-first, zero-cost-first monorepo in `/home/antigravity/zero-cost-ai-executive`:
-- **`backend/`** — Python 3.12 (`FastAPI` + in-process `asyncio` workers + `aiosqlite` WAL SQLite database with `Protocol`-based Repository layer for future Postgres/Supabase/Firestore swap).
-- **`frontend/`** — React 19 + Vite 6 + Tailwind CSS + TypeScript + Recharts + Lucide Icons monitoring dashboard (proxies `/api` to `http://127.0.0.1:8000` in dev; can also be served statically or via Vite preview).
-- **`sidecar-whatsapp/`** — Optional, opt-in Node.js 22 + Express 4 + `@whiskeysockets/baileys` WhatsApp Web bridge bound to `127.0.0.1:3001` (disabled by default: `WA_SIDECAR_ENABLED=false`).
-- **Docs & Startup Scripts** — Root `README.md`, `.env.example`, and `start.sh` / quick-start scripts.
+- **Repository**: `/home/antigravity/zero-cost-ai-executive` (brand: **ZCAE** — Zero-Cost AI Executive)
+- **Backend (`backend/`)**: Python 3.12, FastAPI, asyncio background workers, `aiosqlite` WAL SQLite with `Protocol`-based repositories, Fernet-encrypted credential vault (`0600`), optional password auth (`scrypt` + HMAC-SHA256 cookie/Bearer), SSRF guards, Pluggable AI Hub (`Ollama`, `Gemini`, `Groq`, `OpenRouter`, custom OpenAI-compatible, manual handoff).
+- **Frontend (`frontend/`)**: React 19, Vite 6, Tailwind CSS, TypeScript, Recharts, `HashRouter`, Capacitor 9 Android wrapper (`com.zcae.app`). Dual-mode `apiClient.ts`:
+  - **Mode A (`connected`)**: FastAPI backend URL with credentials/Bearer auth.
+  - **Mode B (`standalone`)**: on-device `standaloneEngine.ts` with `localStorage` persistence and `pdfjs-dist`.
+- **Optional Sidecar (`sidecar-whatsapp/`)**: Node.js 22 + Express 4 + `@whiskeysockets/baileys` (disabled by default).
 
-## Code Layout
-```text
-zero-cost-ai-executive/
-├── PROJECT.md
-├── README.md
-├── .env.example
-├── .gitignore
-├── start.sh
-├── backend/
-│   ├── requirements.txt
-│   ├── .env.example
-│   ├── pyproject.toml
-│   ├── data/                        # Gitignored runtime DB, master key, uploads
-│   ├── app/
-│   │   ├── main.py                  # FastAPI app factory, CORS, lifespan, routers
-│   │   ├── config.py                # Pydantic BaseSettings
-│   │   ├── dependencies.py          # Depends(): repos, services, require_auth
-│   │   ├── security/                # crypto.py (Fernet), auth.py (scrypt+HMAC), ssrf.py
-│   │   ├── db/                      # connection.py (WAL), migrations.py, migrations/001_init.sql
-│   │   ├── repositories/            # base.py (Protocols), factory.py, sqlite/*.py
-│   │   ├── schemas/                 # Pydantic v2 DTOs (snake_case)
-│   │   ├── services/
-│   │   │   ├── pdf_pipeline.py      # PyMuPDF + pdfplumber + optional pytesseract OCR
-│   │   │   ├── dedup.py             # Email, phone (digits/E.164), name+city dedup
-│   │   │   ├── enrichment.py        # SSRF-safe public website/social HTML enrichment
-│   │   │   ├── language.py          # en / hi / hinglish detector + override
-│   │   │   ├── sales_brain.py       # Strategy, pitch, reply & objection engine + price/discount guardrails
-│   │   │   ├── autonomy.py          # Opt-out detector, draft-vs-auto router, Gmail-safe rate warning
-│   │   │   ├── alerts.py            # Email & Telegram alert hooks + SSE event broadcaster
-│   │   │   ├── analytics.py         # Conversion metrics (reply/meeting/close) per service & strategy
-│   │   │   ├── ai_hub/              # base.py, hub.py, ollama.py, gemini.py, openai_compat.py, manual_handoff.py
-│   │   │   └── channels/            # base.py, gmail_smtp_imap.py, gmail_oauth.py, whatsapp_click.py, social_dm.py, baileys_client.py, stubs.py
-│   │   ├── workers/                 # manager.py, lead_worker.py, gmail_poller.py, followup_worker.py
-│   │   └── api/                     # router.py, routes/*.py
-│   └── tests/                       # pytest unit & integration suite
-├── frontend/
-│   ├── package.json
-│   ├── index.html
-│   ├── vite.config.ts               # /api proxy -> http://127.0.0.1:8000
-│   ├── tsconfig.json
-│   ├── tailwind.config.js
-│   ├── postcss.config.js
-│   ├── .env.example
-│   └── src/
-│       ├── main.tsx, index.css, App.tsx
-│       ├── types/api.ts             # Shared snake_case DTOs matching FastAPI
-│       ├── lib/                     # apiClient.ts, format.ts, channels.ts, cn.ts
-│       ├── hooks/                   # useAuth.tsx, usePolling.ts, useToast.tsx
-│       ├── components/              # layout/, ui/, dashboard/, leads/, approvals/, conversations/, services/, settings/
-│       └── pages/                   # LoginPage, DashboardPage, LeadsPage, LeadDetailPage, ApprovalsPage, ConversationsPage, ServicesPage, SettingsPage
-└── sidecar-whatsapp/
-    ├── package.json
-    ├── .env.example
-    ├── .gitignore
-    ├── README.md
-    └── src/
-        ├── index.js
-        ├── config.js
-        ├── middleware/auth.js       # X-Sidecar-Token constant-time check
-        ├── services/                # rateLimiter.js, sendQueue.js, whatsappClient.js
-        └── routes/sidecarRoutes.js  # /health, /status, /qr, /connect, /disconnect, /send
-```
+## Official OpenAI Sign in with ChatGPT (SIWC) Integration Notes
+Source: `/home/antigravity/.agents/teamwork/spec_miner_openai_oauth/handoff.md`
+- **Track**: Open-source / local-runtime SIWC (`developers.openai.com/siwc/token-sharing-open-source`) — no waitlist for self-hosted/local runtimes. Commercial multi-tenant hosted SaaS requires waitlist approval (`openai.com/form/sign-in-with-chatgpt-interest/`).
+- **Discovery**: Resolve endpoints dynamically from `https://auth.openai.com/.well-known/openid-configuration` (Issuer: `https://auth.openai.com`).
+- **OAuth Flow**: Authorization Code + PKCE (`S256`) + cryptographic `state` validation + strict loopback redirect URI (`http://127.0.0.1:<port>/auth/callback` — NOT `localhost`) or configured official callback URI. Dynamic client registration uses `client_id=dynamic_agent_client` and persistent `ext_agent_host_id`.
+- **Scopes & Resource**:
+  - Identity: `openid profile email`
+  - Plan usage: `offline_access resource.invoke chatgpt.tokens.use.direct`
+  - Resource: `https://api.openai.com/v1`
+  - Must verify granted scopes after token exchange (users may uncheck plan usage on consent screen).
+- **Inference & Models**: `GET https://api.openai.com/v1/models` and `POST https://api.openai.com/v1/responses` (`stream: true`, `store: false`, `Authorization: Bearer <ACCESS_TOKEN>`). NEVER call internal `chatgpt.com/backend-api/codex/responses`. NEVER ask users for OpenAI API keys. NEVER silently fall back to paid API billing.
+- **Tokens**: Access token ~1h, refresh token ~30d (rotating on every refresh — MUST serialize refreshes per connection with an async lock). Respect `earliest_refresh_at`. Revoke on disconnect using discovery `revocation_endpoint`.
+- **Eligibility**: Go, Plus, Pro, Business (not Free). Local token storage under user control; no pooling/reselling/sharing or cross-user access.
+- **Strict Honesty**: Never fake a `connected` state without real token exchange and verification.
 
 ## Feature Inventory
-Every feature from `ORIGINAL_REQUEST.md` is assigned to a milestone:
-
 | # | Feature | Description | Milestone | Source |
 |---|---------|-------------|-----------|--------|
-| 1 | Local-first FastAPI + SQLite WAL + Repository layer | Clean `Protocol` repo layer ready for Postgres/Supabase/Firestore swap | M1 | ORIGINAL_REQUEST |
-| 2 | Encrypted credential vault & optional password auth | Fernet encryption (`data/.master.key` or `APP_SECRET_KEY`) + `scrypt` & HMAC cookie/Bearer auth + non-localhost warning | M1 | ORIGINAL_REQUEST |
-| 3 | Settings, outreach controls & audit trail | Pause/resume/stop, daily limits, dedup toggles, audit log, SSE stream | M1 | ORIGINAL_REQUEST |
-| 4 | Digital & scanned/table PDF ingestion + OCR fallback | PyMuPDF + pdfplumber + graceful `pytesseract` OCR fallback (`fitz` pixmap rendering, no poppler required) | M2 | ORIGINAL_REQUEST |
-| 5 | Sequential lead processing queue & deduplication | DB-backed `lead_jobs` + `asyncio.Lock`, email/phone/name+city dedup | M2 | ORIGINAL_REQUEST |
-| 6 | Optional SSRF-safe public website/social enrichment | DNS/IP blocklist, redirect re-validation, byte/time caps, pain-point cues | M2 | ORIGINAL_REQUEST |
-| 7 | Pluggable "Any AI" Hub with auto-fallback | Ollama default -> Gemini, Groq, OpenRouter, custom OpenAI-compatible + circuit breaker cooldown | M3 | ORIGINAL_REQUEST |
-| 8 | 1-click manual AI handoff | Copy-ready prompt builder + ChatGPT/Gemini URLs + paste-back importer | M3 | ORIGINAL_REQUEST |
-| 9 | Editable Service Catalog & Negotiation Playbook | All 8 default categories + custom services (INR/USD, target/floor/max discount %, delivery, FAQ/objection scripts) | M3 | ORIGINAL_REQUEST |
-| 10 | Sales & Negotiation Brain + language auto-match | Strategy/pitch/reply/objection engine, English/Hindi/Hinglish auto-match, deterministic floor/discount guardrails | M3 | ORIGINAL_REQUEST |
-| 11 | Gmail channel (SMTP/IMAP + optional OAuth 2.0) | App Password SMTP sender & IMAP reply poller + optional Gmail API OAuth 2.0 REST flow | M4 | ORIGINAL_REQUEST |
-| 12 | WhatsApp click-to-chat (`wa.me`) & Social DM drafts | Copy-ready LinkedIn/Instagram DM drafts and zero-risk `wa.me` links | M4 | ORIGINAL_REQUEST |
-| 13 | Opt-in Node.js Baileys WhatsApp Web sidecar | Separate Express + Baileys microservice, `WA_SIDECAR_ENABLED=false` default, `X-Sidecar-Token` auth, sliding-window rate limits, risk disclaimer | M4 | ORIGINAL_REQUEST |
-| 14 | Phase-2 stubs & PSTN voice deferral | Telegram bot outreach & Android SMS gateway stubs; PSTN AI voice explicitly noted as deferred | M4 | ORIGINAL_REQUEST |
-| 15 | Autonomy engine, Approval Queue & opt-out auto-flag | Draft-and-approve for initial outreach/pricing/discounts/contracts/escalations; autonomous standard replies & follow-ups; stop/unsubscribe/not interested detection | M4 | ORIGINAL_REQUEST |
-| 16 | Alerts, Gmail-safe rate warnings & booking link | Dashboard Approval Queue + Email/Telegram alert hooks + non-blocking rate warnings + Cal.com/Google Calendar link | M4 | ORIGINAL_REQUEST |
-| 17 | Conversion tracking analytics | Real reply/meeting/close rates per service & per strategy | M4 | ORIGINAL_REQUEST |
-| 18 | React + Vite + Tailwind monitoring dashboard | All 6 views (Dashboard, Leads/CRM, Approval Queue, Conversations/Channels, Services/Playbook, Settings/AI Hub) + LoginPage | M5 | ORIGINAL_REQUEST |
-| 19 | Documentation, quick-start scripts & E2E verification | Root `README.md`, `.env.example`, `start.sh`, live FastAPI + SQLite smoke test, frontend build, sidecar checks, forensic audit | M6 | ORIGINAL_REQUEST |
+| 1 | Complete Initial Audit Report | `INITIAL_AUDIT_REPORT.md` covering backend, frontend, infra, sidecar, OpenAI OAuth spec | M1 (Phase 1) | ORIGINAL_REQUEST Phase 1 |
+| 2 | Critical Existing Bug Fixes | Fix confirmed backend/frontend bugs and security concerns without losing features | M1 (Phase 1) | ORIGINAL_REQUEST Phase 1 |
+| 3 | User Accounts & Per-User Isolation | Support per-user identity scoping (`users`, `user_id` on conversations/oauth connections/sessions) while preserving existing single-user admin mode seamlessly | M2 (Phase 2) | ORIGINAL_REQUEST Objective + Phase 3 |
+| 4 | Official ChatGPT OAuth Backend | OIDC discovery, dynamic/configured client_id, PKCE S256, `state` & redirect URI validation, loopback callback, Fernet-encrypted token vault, async-locked token refresh rotation, revocation on disconnect, scope & eligibility verification | M2 (Phase 2) | ORIGINAL_REQUEST Phase 2 |
+| 5 | 7 Connection States | `not_connected`, `connecting`, `authorization_required`, `connected`, `expired`, `connection_failed`, `disconnected` | M2 (Phase 2) | ORIGINAL_REQUEST Phase 2 |
+| 6 | ChatGPT AI Brain Provider & Routing | Add `chatgpt_oauth` provider to AI Hub, route messages to `https://api.openai.com/v1/responses` (`store: false`, SSE streaming), models list, loading/retry/error handling | M3 (Phase 3) | ORIGINAL_REQUEST Phase 3 |
+| 7 | In-App Chat & Conversation History | Persistent `conversations` + `chat_messages` tables, `/api/ai/chat` (and SSE streaming), per-user isolation, history preservation, retry failed turns | M3 (Phase 3) | ORIGINAL_REQUEST Phase 3 |
+| 8 | Mandatory UI/UX Overhaul | Homepage AI provider search bar, polished provider selection & ChatGPT connection card (all 7 states), dedicated in-app AI Chat view, mobile/tablet responsiveness, empty/loading/error states, accessibility, no dead buttons, preserve ZCAE branding | M4 (Phase 4) | ORIGINAL_REQUEST Phase 4 |
+| 9 | First Independent Re-Audit | Fresh verification cycle + `FIRST_REAUDIT_REPORT.md` + fixes | M5 (Phase 5) | ORIGINAL_REQUEST Phase 5 |
+| 10 | Second Independent Re-Audit | Second independent cycle from scratch + missing tests + build/typecheck + `SECOND_REAUDIT_REPORT.md` + fixes | M6 (Phase 6) | ORIGINAL_REQUEST Phase 6 |
+| 11 | Final Delivery Report | `FINAL_IMPLEMENTATION_REPORT.md` covering all 15 required sections | M7 (Phase 7) | ORIGINAL_REQUEST Phase 7 |
 
 ## Milestones
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
-| M1 | Backend Core & Security | `backend/app/{main,config,dependencies}.py`, `security/`, `db/`, `repositories/`, core schemas & routes (health, auth, settings, events, services/leads/jobs CRUD skeleton) | none | DONE |
-| M2 | PDF Pipeline, Dedup & Enrichment | `pdf_pipeline.py`, `dedup.py`, `enrichment.py`, `lead_worker.py`, PDF upload & job progress APIs | M1 | DONE |
-| M3 | AI Hub & Sales/Negotiation Brain | `ai_hub/*`, `language.py`, `sales_brain.py`, AI/strategy/manual-handoff APIs | M1 | DONE |
-| M4 | Channels, Autonomy, Alerts, Analytics & Baileys Sidecar | `channels/*`, `autonomy.py`, `alerts.py`, `analytics.py`, `gmail_poller.py`, `followup_worker.py`, approvals/messages/deals/channels/analytics APIs, `sidecar-whatsapp/` | M1, M2, M3 | DONE |
-| M5 | Frontend Dashboard | `frontend/` (React 19 + Vite 6 + Tailwind + TypeScript + Recharts + Lucide) covering all views wired to `/api` | M1 (contract defined) | DONE |
-| M6 | Integration, Docs, Scripts & Verification | Root `README.md`, `.env.example`, `start.sh`, full backend tests, frontend typecheck/build, sidecar smoke test, live FastAPI+SQLite E2E smoke test, independent review/challenger/audit | M1–M5 | DONE |
+| M1 | Phase 1: Audit Report & Critical Fixes | `INITIAL_AUDIT_REPORT.md` + critical backend/frontend/security bug fixes | none | DONE |
+| M2 | Phase 2: Official ChatGPT OAuth Integration | Backend OAuth service, DB tables, user isolation, 7 states, callback, refresh, revoke, env vars | M1 | DONE |
+| M3 | Phase 3: ChatGPT AI Brain & In-App Chat | `chatgpt_oauth` AI Hub provider, Responses API + SSE streaming, `/api/ai/chat`, conversation history, isolation | M2 | DONE |
+| M4 | Phase 4: Mandatory UI/UX Improvements | Homepage AI search, 7-state ChatGPT connect UI, Chat view, mobile nav & responsiveness, a11y, zero dead buttons | M3 | DONE |
+| M5 | Phase 5: First Independent Re-Audit | Independent audit + `FIRST_REAUDIT_REPORT.md` + fix discovered issues | M4 | DONE |
+| M6 | Phase 6: Second Independent Re-Audit | Independent audit from scratch + add missing tests + build/typecheck + `SECOND_REAUDIT_REPORT.md` + fix confirmed issues | M5 | DONE |
+| M7 | Phase 7: Final Delivery | `FINAL_IMPLEMENTATION_REPORT.md` (15 sections) | M6 | DONE |
 
 ## Interface Contracts
+### Backend Auth & User Isolation
+- Existing single-user password auth (`scrypt` + HMAC-SHA256 cookie/Bearer) continues working seamlessly with default local owner account (`admin`).
+- Multi-user accounts supported via `users` table (`id`, `username`/`email`, `password_hash`, `role`, `created_at`). Auth endpoints: existing `/api/auth/status`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/password`, plus `/api/auth/register` (respecting single-user/multi-user configuration).
+- Every `oauth_connections` row and `conversations` row is strictly scoped by `user_id`. Queries/mutations always enforce `WHERE user_id = :current_user_id`.
 
-### Global REST API Conventions (Frontend ↔ Backend)
-- Base URL prefix: **`/api`** (Vite dev proxy forwards `/api` → `http://127.0.0.1:8000`).
-- JSON field casing: **`snake_case`** everywhere in request/response payloads.
-- Auth: `HttpOnly`, `SameSite=Lax` cookie `session_token` **and** optional `Authorization: Bearer <token>` header. When dashboard password is not configured, `require_auth` passes through transparently.
-- Error envelope: `{ "detail": "<human-readable message>", "code": "<optional_machine_code>" }` with standard HTTP status codes (`400`, `401`, `403`, `404`, `409`, `422`, `429`, `500`, `503`).
-- Secrets policy: **Never** return plaintext secrets from any GET/PUT endpoint. Only return boolean flags (e.g., `has_api_key`, `has_app_password`, `has_bot_token`, `has_sidecar_token`) and optional last-4-char `hint`.
+### ChatGPT OAuth Connection States (Backend ↔ Frontend)
+Exact canonical enum values:
+- `not_connected`
+- `connecting`
+- `authorization_required`
+- `connected`
+- `expired`
+- `connection_failed`
+- `disconnected`
 
-### Canonical API Endpoints (`/api`)
-- Health: `GET /api/health`
-- Auth: `GET /api/auth/status`, `POST /api/auth/login`, `POST /api/auth/logout`, `PUT /api/auth/password`
-- Leads: `POST /api/leads/upload-pdf`, `POST /api/leads`, `GET /api/leads`, `GET /api/leads/{lead_id}`, `PATCH /api/leads/{lead_id}`, `DELETE /api/leads/{lead_id}`, `POST /api/leads/{lead_id}/enrich`, `POST /api/leads/{lead_id}/strategize`, `POST /api/leads/{lead_id}/opt-out`
-- Jobs: `GET /api/jobs`, `GET /api/jobs/{job_id}`
-- Services: `GET /api/services`, `POST /api/services`, `PUT /api/services/{service_id}`, `DELETE /api/services/{service_id}`
-- AI Hub: `GET /api/ai/providers`, `PUT /api/ai/providers`, `POST /api/ai/providers/{name}/test`, `POST /api/ai/manual-handoff/build`, `POST /api/ai/manual-handoff/import`, `GET /api/ai/runs`
-- Deals: `GET /api/deals`, `GET /api/deals/{deal_id}`, `PATCH /api/deals/{deal_id}`
-- Messages: `GET /api/messages`, `POST /api/messages/draft`, `POST /api/messages/{message_id}/send`, `POST /api/messages/inbound/simulate`
-- Approvals: `GET /api/approvals`, `POST /api/approvals/{id}/approve`, `POST /api/approvals/{id}/edit-approve`, `POST /api/approvals/{id}/reject`
-- Channels: `GET /api/channels/status`, `POST /api/channels/gmail/test`, `POST /api/channels/gmail/poll-now`, `GET /api/channels/gmail/oauth/start`, `GET /api/channels/gmail/oauth/callback`, `GET /api/channels/baileys/status`, `POST /api/channels/baileys/connect`, `POST /api/channels/baileys/disconnect`, `POST /api/channels/baileys/send-test`
-- Settings: `GET /api/settings`, `PUT /api/settings`, `PUT /api/settings/secrets`, `POST /api/settings/pause`, `POST /api/settings/alerts/test`
-- Analytics: `GET /api/analytics/overview`, `GET /api/analytics/by-service`, `GET /api/analytics/by-strategy`
-- Events: `GET /api/events` (SSE)
+API endpoints under `/api/oauth/chatgpt/`:
+- `GET /api/oauth/chatgpt/status` → `{ state, provider: "chatgpt", configured, mode, account_email, plan_type, granted_scopes, has_plan_usage_scope, expires_at, earliest_refresh_at, last_error, requires_approval, approval_url, callback_url }` (never returns tokens/secrets).
+- `POST /api/oauth/chatgpt/start` → initiates PKCE S256 + `state`, returns `{ state, status: "authorization_required", authorization_url, callback_url, oauth_state, mode }` (honestly reports error/configuration requirements if runtime cannot complete real OAuth).
+- `GET /api/oauth/chatgpt/callback` → validates `state`, redirect URI, exchanges `code` + `code_verifier`, verifies granted scopes and token claims, encrypts and stores tokens in vault/DB, transitions state to `connected` (or `connection_failed` on error / missing required scope).
+- `POST /api/oauth/chatgpt/refresh` → async-locked token refresh rotation, transitions to `connected` or `expired`/`connection_failed`.
+- `POST /api/oauth/chatgpt/disconnect` → revokes refresh token at discovery `revocation_endpoint` (best-effort network call), wipes encrypted tokens from storage, transitions to `disconnected`.
+- `POST /api/oauth/chatgpt/verify` → verifies current access token against official models endpoint (`GET /v1/models`) and updates connection state accurately.
 
-### Backend ↔ Optional Baileys Sidecar (`http://127.0.0.1:3001`)
-- Auth header on all routes except `GET /health`: `X-Sidecar-Token: <WA_SIDECAR_TOKEN>` (constant-time `crypto.timingSafeEqual`).
-- `GET /health` → `200 { ok: true, enabled, paired, state, uptimeMs, disclaimer }`
-- `GET /status` → `200 { enabled, state, pairedPhone, pairedName, reconnectAttempts, rateLimits, lastError, disclaimer }`
-- `GET /qr` → `200 { available, qrDataUrl, expiresAt, state }`
-- `POST /connect` → `403` if disabled, else `202 { state }`
-- `POST /disconnect` → `200 { state }`
-- `POST /send` → `{ to, text, leadId?, messageId?, dryRun? }` → `403` if disabled, `429` if rate-limited, `503` if not connected, `200 { sent, waMessageId, jid, rateLimits }`
+### In-App AI Chat API (Backend ↔ Frontend)
+- `GET /api/ai/providers` → catalog of AI providers (including `chatgpt_oauth` with live connection state & eligibility info, plus existing `ollama`, `gemini`, `groq`, `openrouter`, `openai_compat`, `manual_handoff`).
+- `GET /api/ai/conversations` / `POST /api/ai/conversations` / `GET /api/ai/conversations/{id}` / `DELETE /api/ai/conversations/{id}` — scoped to `user_id`.
+- `POST /api/ai/chat` → accepts `{ conversation_id?, provider?, model?, message, retry_message_id? }`; routes strictly through selected provider (no silent paid API fallback); persists user & assistant messages; returns structured result.
+- `POST /api/ai/chat/stream` → SSE streaming endpoint (`text/event-stream`) emitting `meta`, `delta`, `done`, `error` events.
 
-## Environment Prerequisites (Honest Notes)
-- Available on this VM: Python `3.12.16` (`uv 0.13.9`, `venv`), Node `v22.23.5`, `npm 12.2.2`, `sqlite3 3.45.1` / `3.50.6`.
-- Optional external runtime binaries **not preinstalled** on this VM (gracefully handled at runtime and documented in `README.md`):
-  - `ollama` (for local LLM inference on `http://127.0.0.1:11434`; auto-falls back to free-tier APIs or manual handoff).
-  - `tesseract-ocr` (+ `tesseract-ocr-hin` for Hindi scanned PDFs; digital/table PDFs work out of the box via `PyMuPDF`/`pdfplumber`).
-  - Live Gmail / Gemini / Groq / OpenRouter / Telegram credentials (user-configured in Settings or `.env`).
-  - WhatsApp phone pairing for optional `sidecar-whatsapp` (disabled by default; `wa.me` click-to-chat is the zero-risk default).
+## Code Layout
+- `backend/app/api/routes/` — FastAPI route modules (`auth.py`, `ai.py`, `oauth_chatgpt.py`, `chat.py`, existing routes)
+- `backend/app/ai/` — AI provider adapters (`chatgpt_oauth.py`, `hub.py`, `gemini.py`, `groq.py`, `openrouter.py`, `openai_compat.py`, `ollama.py`, `manual_handoff.py`)
+- `backend/app/db/` — SQLite schema, migrations, repositories
+- `backend/app/security/` — Fernet vault, auth hashing/sessions, SSRF guard, OAuth PKCE helpers
+- `backend/app/services/` — OAuth manager, chat service, existing services
+- `backend/tests/` — pytest test suite
+- `frontend/src/api/` — `apiClient.ts`, `adapters.ts`, typed clients
+- `frontend/src/components/` — UI components (`AiBrainSwitch`, `ChatGptConnectCard`, navigation, modals)
+- `frontend/src/pages/` — `HomePage`, `ChatPage`, `SettingsPage`, existing pages
+- `frontend/src/lib/` — `standaloneEngine.ts`, helpers
+- Reports at repo root: `INITIAL_AUDIT_REPORT.md`, `FIRST_REAUDIT_REPORT.md`, `SECOND_REAUDIT_REPORT.md`, `FINAL_IMPLEMENTATION_REPORT.md`

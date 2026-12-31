@@ -6,11 +6,20 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-AIProviderName = Literal["ollama", "gemini", "groq", "openrouter", "custom_openai"]
+AIProviderName = Literal[
+    "chatgpt_oauth",
+    "ollama",
+    "gemini",
+    "groq",
+    "openrouter",
+    "custom_openai",
+    "manual_handoff",
+]
 
 
 class AIProviderStatus(BaseModel):
     name: AIProviderName
+    display_name: str = ""
     enabled: bool
     configured: bool
     model: str
@@ -19,15 +28,27 @@ class AIProviderStatus(BaseModel):
     api_key_hint: str = ""
     cooldown_until: str | None = None
     last_error: str | None = None
+    # Live OAuth / capability / eligibility metadata (populated for chatgpt_oauth and catalog UI)
+    connection_state: str | None = None
+    requires_api_key: bool = True
+    requires_approval: bool = False
+    approval_url: str | None = None
+    eligibility_note: str | None = None
+    has_plan_usage_scope: bool | None = None
+    plan_type: str | None = None
+    account_email: str | None = None
+    capabilities: list[str] = Field(default_factory=list)
 
 
 class AIProvidersResponse(BaseModel):
     fallback_order: list[str]
+    preferred_provider: str | None = None
     providers: list[AIProviderStatus]
 
 
 class AIProvidersUpdateRequest(BaseModel):
     fallback_order: list[str] | None = None
+    preferred_provider: str | None = None
     ollama_base_url: str | None = None
     ollama_model: str | None = None
     gemini_model: str | None = None

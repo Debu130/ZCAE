@@ -193,8 +193,8 @@ async def gmail_oauth_callback(
     vault: SecretVault = Depends(get_vault),
     settings: Settings = Depends(get_app_settings),
 ) -> dict[str, Any]:
-    expected_state = await repos.settings.get(_OAUTH_STATE_KEY, "")
-    if expected_state and state != expected_state:
+    expected_state = str(await repos.settings.get(_OAUTH_STATE_KEY, "") or "")
+    if not expected_state or not state or not secrets.compare_digest(state, expected_state):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid OAuth CSRF state parameter.",

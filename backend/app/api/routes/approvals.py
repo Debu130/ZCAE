@@ -109,17 +109,21 @@ async def _dispatch_approved_message(
     )
 
     if new_status == "sent":
+        deal = await repos.deals.get(approval["deal_id"]) if approval.get("deal_id") else None
+        if not deal:
+            lead_deals, _ = await repos.deals.list(lead_id=lead["id"], limit=1)
+            deal = lead_deals[0] if lead_deals else None
         await repos.analytics.record_event(
             {
                 "event_type": "send",
                 "channel": message["channel"],
-                "service_id": lead.get("matched_service_id"),
-                "strategy_tag": lead.get("strategy_tag"),
+                "service_id": deal.get("service_id") if deal else None,
+                "strategy_tag": deal.get("strategy_tag") if deal else None,
                 "lead_id": lead["id"],
-                "deal_id": approval.get("deal_id"),
+                "deal_id": approval.get("deal_id") or (deal.get("id") if deal else None),
             }
         )
-        if lead.get("status") in ("new", "enriched", "strategy_ready"):
+        if lead.get("status") in ("new", "enriched", "strategized"):
             await repos.leads.update(lead["id"], {"status": "contacted"})
         await alerts.emit_event("message_sent", {"message_id": msg_id, "lead_id": lead["id"]})
 

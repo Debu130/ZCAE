@@ -62,11 +62,14 @@ async def test_auth_enable_login_reject_and_logout(client: httpx.AsyncClient) ->
     # Initially passwordless
     status_resp = await client.get("/api/auth/status")
     assert status_resp.status_code == 200
-    assert status_resp.json() == {
-        "auth_enabled": False,
-        "authenticated": True,
-        "expose_warning": False,
-    }
+    status_data = status_resp.json()
+    assert status_data["auth_enabled"] is False
+    assert status_data["authenticated"] is True
+    assert status_data["expose_warning"] is False
+    assert status_data["allow_registration"] is True
+    assert status_data["user"]["id"] == "default-admin"
+    assert status_data["user"]["username"] == "admin"
+    assert status_data["user"]["role"] == "admin"
 
     # Enable password
     enable_resp = await client.put("/api/auth/password", json={"new_password": "StrongPassword123!"})

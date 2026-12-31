@@ -1,0 +1,340 @@
+import { api, ApiClientError, getStoredBearerToken } from '../lib/apiClient';
+import { getAppConfig, resolveApiBaseUrl } from '../lib/appConfig';
+import { adaptAiProvidersFromApi, adaptAuthStatus } from '../lib/adapters';
+import type {
+  AiProvidersResponse,
+  AuthStatus,
+  ChatConversation,
+  ChatConversationDetail,
+  ChatConversationListResponse,
+  ChatGptOAuthStartResponse,
+  ChatGptOAuthStatus,
+  ChatGptOAuthVerifyResponse,
+  ChatSendRequest,
+  ChatSendResponse,
+  ChatStreamEvent,
+  UserPublic,
+} from '../types/api';
+
+export const STANDALONE_CHATGPT_NOTICE =
+  'Official OpenAI Sign in with ChatGPT (OAuth 2.0 + PKCE) requires the connected local backend runtime (Mode A) for encrypted server-side token storage. Switch to Mode A in Settings to connect your ChatGPT account without an API key.';
+
+export function getStandaloneChatGptStatus(): ChatGptOAuthStatus {
+  return {
+    state: 'not_connected',
+    provider: 'chatgpt',
+    configured: false,
+    mode: 'standalone',
+    account_email: null,
+    plan_type: null,
+    eligible: null,
+    eligibility_note: STANDALONE_CHATGPT_NOTICE,
+    granted_scopes: [],
+    has_plan_usage_scope: false,
+    expires_at: null,
+    earliest_refresh_at: null,
+    last_verified_at: null,
+    last_error: null,
+    requires_approval: false,
+    approval_url: 'https://openai.com/form/sign-in-with-chatgpt-interest/',
+    callback_url: null,
+    standalone_notice: true,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+
+export interface LoginPayload {
+  password: string;
+  username?: string;
+  email?: string;
+}
+
+export interface RegisterPayload {
+  username: string;
+  email?: string;
+  password: string;
+}
+
+export interface AuthSessionResponse {
+  authenticated: boolean;
+  access_token?: string;
+  expires_at?: number;
+  user?: UserPublic | null;
+}
+
+export async function getAuthStatus(): Promise<AuthStatus> {
+  const data = await api.get<unknown>('/auth/status', undefined, { skipAuthRedirect: true });
+  return adaptAuthStatus(data);
+}
+
+export async function loginAccount(payload: LoginPayload): Promise<AuthSessionResponse> {
+  const body: Record<string, string> = { password: payload.password };
+  if (payload.username?.trim()) body.username = payload.username.trim();
+  if (payload.email?.trim()) body.email = payload.email.trim();
+  return api.post<AuthSessionResponse>('/auth/login', body, { skipAuthRedirect: true });
+}
+
+export async function registerAccount(payload: RegisterPayload): Promise<AuthSessionResponse> {
+  const body: Record<string, string> = {
+    username: payload.username.trim(),
+    password: payload.password,
+  };
+  if (payload.email?.trim()) body.email = payload.email.trim();
+  return api.post<AuthSessionResponse>('/auth/register', body, { skipAuthRedirect: true });
+}
+
+// ---------------------------------------------------------------------------
+// ChatGPT Official OAuth (SIWC)
+// ---------------------------------------------------------------------------
+
+export async function getChatGptOAuthStatus(): Promise<ChatGptOAuthStatus> {
+  if (getAppConfig().operatingMode === 'standalone') {
+    return getStandaloneChatGptStatus();
+  }
+  return api.get<ChatGptOAuthStatus>('/oauth/chatgpt/status');
+}
+
+export async function startChatGptOAuth(redirectUri?: string): Promise<ChatGptOAuthStartResponse> {
+  if (getAppConfig().operatingMode === 'standalone') {
+    throw new ApiClientError(STANDALONE_CHATGPT_NOTICE, 400, 'STANDALONE_UNSUPPORTED', false);
+  }
+  const body = redirectUri ? { redirect_uri: redirectUri } : {};
+  return api.post<ChatGptOAuthStartResponse>('/oauth/chatgpt/start', body);
+}
+
+export async function verifyChatGptOAuth(): Promise<ChatGptOAuthVerifyResponse> {
+  if (getAppConfig().operatingMode === 'standalone') {
+    return {
+      ok: false,
+      models: [],
+      status: getStandaloneChatGptStatus(),
+    };
+  }
+  return api.post<ChatGptOAuthVerifyResponse>('/oauth/chatgpt/verify', {});
+}
+
+export async function refreshChatGptOAuth(force = false): Promise<ChatGptOAuthStatus> {
+  if (getAppConfig().operatingMode === 'standalone') {
+    throw new ApiClientError(STANDALONE_CHATGPT_NOTICE, 400, 'STANDALONE_UNSUPPORTED', false);
+  }
+  return api.post<ChatGptOAuthStatus>(
+    force ? '/oauth/chatgpt/refresh?force=true' : '/oauth/chatgpt/refresh',
+    {}
+  );
+}
+
+export async function disconnectChatGptOAuth(): Promise<ChatGptOAuthStatus> {
+  if (getAppConfig().operatingMode === 'standalone') {
+    return getStandaloneChatGptStatus();
+  }
+  return api.post<ChatGptOAuthStatus>('/oauth/chatgpt/disconnect', {});
+}
+
+// ---------------------------------------------------------------------------
+// AI Providers
+// ---------------------------------------------------------------------------
+
+export async function getAiProviders(): Promise<AiProvidersResponse> {
+  const raw = await api.get<Record<string, unknown>>('/ai/providers');
+  const providers = adaptAiProvidersFromApi(raw);
+  const fallback_order = Array.isArray(raw?.fallback_order)
+    ? (raw.fallback_order as string[])
+    : providers.filter((p) => p.enabled).map((p) => p.name);
+  const preferred_provider =
+    typeof raw?.preferred_provider === 'string' && raw.preferred_provider
+      ? raw.preferred_provider
+      : null;
+  return { fallback_order, preferred_provider, providers };
+}
+
+export async function setPreferredAiProvider(provider: string | null): Promise<AiProvidersResponse> {
+  const raw = await api.put<Record<string, unknown>>('/ai/providers', {
+    preferred_provider: provider ?? '',
+  });
+  const providers = adaptAiProvidersFromApi(raw);
+  const fallback_order = Array.isArray(raw?.fallback_order)
+    ? (raw.fallback_order as string[])
+    : providers.filter((p) => p.enabled).map((p) => p.name);
+  const preferred_provider =
+    typeof raw?.preferred_provider === 'string' && raw.preferred_provider
+      ? raw.preferred_provider
+      : null;
+  return { fallback_order, preferred_provider, providers };
+}
+
+// ---------------------------------------------------------------------------
+// In-App AI Chat & Conversations
+// ---------------------------------------------------------------------------
+
+export async function listConversations(limit = 50, offset = 0): Promise<ChatConversationListResponse> {
+  return api.get<ChatConversationListResponse>('/ai/conversations', { limit, offset });
+}
+
+export async function createConversation(payload: {
+  title?: string;
+  provider?: string | null;
+  model?: string | null;
+  system_prompt?: string | null;
+}): Promise<ChatConversation> {
+  return api.post<ChatConversation>('/ai/conversations', payload);
+}
+
+export async function getConversation(id: string): Promise<ChatConversationDetail> {
+  return api.get<ChatConversationDetail>(`/ai/conversations/${encodeURIComponent(id)}`);
+}
+
+export async function deleteConversation(id: string): Promise<{ ok: boolean; deleted: boolean; id: string }> {
+  return api.delete(`/ai/conversations/${encodeURIComponent(id)}`);
+}
+
+export async function sendChatMessage(payload: ChatSendRequest): Promise<ChatSendResponse> {
+  return api.post<ChatSendResponse>('/ai/chat', payload);
+}
+
+/**
+ * Stream an assistant reply from `POST /api/ai/chat/stream` (SSE).
+ * Cleanly parses `meta`, `delta`, `done`, and `error` events and respects `AbortSignal`.
+ * In Mode B (`standalone`), falls back to the non-streaming standalone handler and emits events.
+ */
+export async function streamChatMessage(
+  payload: ChatSendRequest,
+  onEvent: (event: ChatStreamEvent) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  if (getAppConfig().operatingMode === 'standalone') {
+    const res = await sendChatMessage(payload);
+    onEvent({
+      type: 'meta',
+      data: {
+        conversation_id: res.conversation.id,
+        user_message_id: res.user_message.id,
+        assistant_message_id: res.assistant_message.id,
+        provider: res.provider,
+        model: res.model,
+      },
+    });
+    if (res.assistant_message.content) {
+      onEvent({ type: 'delta', data: { text: res.assistant_message.content } });
+    }
+    onEvent({
+      type: 'done',
+      data: {
+        conversation_id: res.conversation.id,
+        assistant_message: res.assistant_message,
+        provider: res.provider,
+        model: res.model,
+        latency_ms: res.latency_ms,
+      },
+    });
+    return;
+  }
+
+  const base = resolveApiBaseUrl();
+  const url = `${base}/ai/chat/stream`;
+  const headers = new Headers({
+    'Content-Type': 'application/json',
+    Accept: 'text/event-stream',
+  });
+  const bearer = getStoredBearerToken();
+  if (bearer) {
+    headers.set('Authorization', `Bearer ${bearer}`);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      credentials: 'include',
+      signal,
+    });
+  } catch (err) {
+    if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      return;
+    }
+    throw new ApiClientError(
+      `Unable to reach chat backend at ${base}.`,
+      0,
+      'NETWORK_OFFLINE',
+      true
+    );
+  }
+
+  if (!response.ok) {
+    let detail = `Chat request failed (${response.status})`;
+    try {
+      const data = (await response.json()) as { detail?: string; message?: string };
+      detail = data.detail || data.message || detail;
+    } catch {
+      // keep default message
+    }
+    throw new ApiClientError(detail, response.status);
+  }
+
+  if (!response.body) {
+    throw new ApiClientError('Streaming response body is unavailable.', 500);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const dispatchBlock = (block: string) => {
+    const lines = block.split('\n');
+    let eventType = 'message';
+    const dataLines: string[] = [];
+    for (const rawLine of lines) {
+      const line = rawLine.replace(/\r$/, '');
+      if (!line || line.startsWith(':')) continue;
+      if (line.startsWith('event:')) {
+        eventType = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const rawData = dataLines.join('\n');
+    try {
+      const parsed = JSON.parse(rawData) as Record<string, unknown>;
+      if (
+        eventType === 'meta' ||
+        eventType === 'delta' ||
+        eventType === 'done' ||
+        eventType === 'error'
+      ) {
+        onEvent({ type: eventType, data: parsed } as ChatStreamEvent);
+      }
+    } catch {
+      if (eventType === 'delta') {
+        onEvent({ type: 'delta', data: { text: rawData } });
+      }
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() || '';
+      for (const part of parts) {
+        dispatchBlock(part);
+      }
+    }
+    if (buffer.trim()) {
+      dispatchBlock(buffer);
+    }
+  } catch (err) {
+    if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      return;
+    }
+    throw err;
+  } finally {
+    reader.releaseLock();
+  }
+}

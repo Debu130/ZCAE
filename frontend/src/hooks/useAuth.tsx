@@ -16,13 +16,16 @@ import {
 import { adaptAuthStatus } from '../lib/adapters';
 import type { AuthStatus } from '../types/api';
 
+import { loginAccount, registerAccount, type LoginPayload, type RegisterPayload } from '../api/client';
+
 interface AuthContextValue {
   status: AuthStatus | null;
   loading: boolean;
   apiOffline: boolean;
   error: string | null;
   refresh: () => Promise<void>;
-  login: (password: string) => Promise<void>;
+  login: (credentials: string | LoginPayload) => Promise<void>;
+  register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -52,15 +55,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           is_localhost:
             window.location.hostname === 'localhost' ||
             window.location.hostname === '127.0.0.1',
+          allow_registration: false,
+          user: null,
         });
       } else {
+        setApiOffline(false);
         setError(err instanceof Error ? err.message : 'Failed to check auth status');
         setStatus({
-          password_enabled: false,
-          authenticated: true,
+          password_enabled: true,
+          authenticated: false,
           is_localhost:
             window.location.hostname === 'localhost' ||
             window.location.hostname === '127.0.0.1',
+          allow_registration: false,
+          user: null,
         });
       }
     } finally {
@@ -75,24 +83,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setStatus((prev) =>
-        prev ? { ...prev, password_enabled: true, authenticated: false } : prev
+        prev ? { ...prev, password_enabled: true, authenticated: false, user: null } : prev
       );
     });
     return () => setUnauthorizedHandler(null);
   }, []);
 
-  const login = useCallback(async (password: string) => {
-    const res = await api.post<{ access_token?: string; token?: string; authenticated?: boolean }>(
-      '/auth/login',
-      { password },
-      { skipAuthRedirect: true }
-    );
-    const bearer = res?.access_token || res?.token;
-    if (bearer) {
-      setStoredBearerToken(bearer);
-    }
-    await refresh();
-  }, [refresh]);
+  const login = useCallback(
+    async (credentials: string | LoginPayload) => {
+      const payload: LoginPayload =
+        typeof credentials === 'string' ? { password: credentials } : credentials;
+      const res = await loginAccount(payload);
+      if (res?.access_token) {
+        setStoredBearerToken(res.access_token);
+      }
+      await refresh();
+    },
+    [refresh]
+  );
+
+  const register = useCallback(
+    async (payload: RegisterPayload) => {
+      const res = await registerAccount(payload);
+      if (res?.access_token) {
+        setStoredBearerToken(res.access_token);
+      }
+      await refresh();
+    },
+    [refresh]
+  );
 
   const logout = useCallback(async () => {
     try {
@@ -105,8 +124,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const value = useMemo(
-    () => ({ status, loading, apiOffline, error, refresh, login, logout }),
-    [status, loading, apiOffline, error, refresh, login, logout]
+    () => ({ status, loading, apiOffline, error, refresh, login, register, logout }),
+    [status, loading, apiOffline, error, refresh, login, register, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

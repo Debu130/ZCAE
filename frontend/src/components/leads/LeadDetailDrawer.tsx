@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Globe,
   Sparkles,
@@ -30,6 +30,7 @@ interface LeadDetailDrawerProps {
 }
 
 export function LeadDetailDrawer({ lead, open, onClose, onUpdated }: LeadDetailDrawerProps) {
+  const navigate = useNavigate();
   const { toast } = useToast();
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [handoffOpen, setHandoffOpen] = useState(false);
@@ -51,11 +52,36 @@ export function LeadDetailDrawer({ lead, open, onClose, onUpdated }: LeadDetailD
   const handleSaveDeal = async () => {
     setBusyAction('save');
     try {
+      const numericValue = Number(valueInput);
+      const validValue = Number.isFinite(numericValue) && numericValue >= 0 ? numericValue : 0;
       const updated = await api.patch<unknown>(`/leads/${encodeURIComponent(lead.id)}`, {
         status: toBackendLeadStatus(stage),
       });
-      onUpdated(adaptLeadFromApi(updated));
-      toast('Lead stage updated', { variant: 'success' });
+      try {
+        const dealsRes = await api.get<{ items?: Array<{ id: string }> }>('/deals', {
+          lead_id: lead.id,
+          limit: 1,
+        });
+        const existingDeal = dealsRes.items?.[0];
+        if (existingDeal?.id) {
+          await api.patch(`/deals/${encodeURIComponent(existingDeal.id)}`, {
+            deal_value: validValue,
+            currency,
+          });
+        } else if (validValue > 0) {
+          await api.post('/deals', {
+            lead_id: lead.id,
+            deal_value: validValue,
+            currency,
+            stage: 'draft',
+          });
+        }
+      } catch {
+        // Standalone/older backends without deal PATCH still preserve lead status update
+      }
+      const adapted = adaptLeadFromApi(updated);
+      onUpdated({ ...adapted, estimated_value: validValue, currency });
+      toast('Lead & deal details saved', { variant: 'success' });
     } catch (err) {
       toast('Failed to update lead', {
         description: err instanceof Error ? err.message : undefined,
@@ -143,12 +169,14 @@ export function LeadDetailDrawer({ lead, open, onClose, onUpdated }: LeadDetailD
         title={lead.business_name}
         subtitle={[lead.contact_name, lead.city, lead.country].filter(Boolean).join(' • ') || 'CRM Lead'}
         headerActions={
-          <Link to={`/leads/${encodeURIComponent(lead.id)}`}>
-            <Button variant="outline" size="xs">
-              <ExternalLink className="h-3 w-3" />
-              Full Page
-            </Button>
-          </Link>
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={() => navigate(`/leads/${encodeURIComponent(lead.id)}`)}
+          >
+            <ExternalLink className="h-3 w-3" />
+            Full Page
+          </Button>
         }
       >
         <div className="space-y-5">
@@ -198,17 +226,22 @@ export function LeadDetailDrawer({ lead, open, onClose, onUpdated }: LeadDetailD
               <Globe className="h-3.5 w-3.5" />
               {lead.enrichment ? 'Re-enrich' : 'Enrich Website'}
             </Button>
-            <Link to={`/conversations?lead_id=${encodeURIComponent(lead.id)}`}>
-              <Button size="sm" variant="secondary">
-                <MessageSquare className="h-3.5 w-3.5" />
-                Open Inbox
-              </Button>
-            </Link>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => navigate(`/conversations?lead_id=${encodeURIComponent(lead.id)}`)}
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              Open Inbox
+            </Button>
             {wameUrl && (
-              <a href={wameUrl} target="_blank" rel="noopener noreferrer">
-                <Button size="sm" variant="outline">
-                  Open wa.me
-                </Button>
+              <a
+                href={wameUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"
+              >
+                Open wa.me
               </a>
             )}
           </div>
@@ -383,8 +416,8 @@ export function LeadDetailDrawer({ lead, open, onClose, onUpdated }: LeadDetailD
         leadName={lead.business_name}
         onImported={async () => {
           try {
-            const fresh = await api.get<Lead>(`/leads/${encodeURIComponent(lead.id)}`);
-            onUpdated(fresh);
+            const fresh = await api.get<unknown>(`/leads/${encodeURIComponent(lead.id)}`);
+            onUpdated(adaptLeadFromApi(fresh));
           } catch {
             // ignore
           }

@@ -118,6 +118,95 @@ def validate_url(
     return cleaned, resolved_ips
 
 
+_BLOCKED_METADATA_HOSTS = {
+    "metadata.google.internal",
+    "metadata.goog",
+    "metadata",
+    "169.254.169.254",
+    "fd00:ec2::254",
+}
+
+_LOOPBACK_HOSTS = {"localhost", "localhost.localdomain", "127.0.0.1", "::1"}
+
+
+def validate_ai_base_url(
+    url: str,
+    *,
+    allow_loopback: bool = True,
+    resolve_dns: bool = False,
+    resolver: ResolverFunc | None = None,
+) -> str:
+    """Validate a user-configured AI provider base URL against SSRF risks.
+
+    Allows explicit loopback URLs (e.g. Ollama/LM Studio) when allow_loopback=True,
+    while blocking non-HTTP(S) schemes, embedded credentials, cloud metadata endpoints,
+    and private/link-local/reserved IP literals (or resolved IPs when resolve_dns=True).
+    """
+    if not url or not isinstance(url, str):
+        raise SSRFError("AI base URL must be a non-empty string.")
+
+    cleaned = url.strip().rstrip("/")
+    parsed = urlparse(cleaned)
+
+    if parsed.scheme.lower() not in ALLOWED_SCHEMES:
+        raise SSRFError(f"Unsupported URL scheme '{parsed.scheme}'. Only http and https are allowed.")
+    if parsed.username is not None or parsed.password is not None:
+        raise SSRFError("URLs containing embedded credentials are not allowed.")
+
+    hostname = parsed.hostname
+    if not hostname:
+        raise SSRFError("AI base URL must contain a valid hostname.")
+
+    lower_host = hostname.lower().rstrip(".")
+    if lower_host in _BLOCKED_METADATA_HOSTS:
+        raise SSRFError(f"Hostname '{hostname}' is blocked.")
+
+    if lower_host in _LOOPBACK_HOSTS:
+        if allow_loopback:
+            return cleaned
+        raise SSRFError(f"Loopback hostname '{hostname}' is not allowed.")
+
+    if lower_host.endswith(".local"):
+        raise SSRFError(f"Hostname '{hostname}' is blocked.")
+
+    try:
+        literal: IPAddress | None = ipaddress.ip_address(lower_host)
+    except ValueError:
+        literal = None
+
+    if literal is not None:
+        check_addr = (
+            literal.ipv4_mapped
+            if isinstance(literal, ipaddress.IPv6Address) and literal.ipv4_mapped is not None
+            else literal
+        )
+        if allow_loopback and check_addr.is_loopback:
+            return cleaned
+        if is_ip_blocked(str(literal)):
+            raise SSRFError(f"IP address '{lower_host}' is not allowed for AI base URL.")
+        return cleaned
+
+    if resolve_dns:
+        port = parsed.port or (443 if parsed.scheme.lower() == "https" else 80)
+        resolve_fn = resolver or default_dns_resolver
+        for ip in resolve_fn(hostname, port):
+            try:
+                addr = ipaddress.ip_address(ip)
+                check_addr = (
+                    addr.ipv4_mapped
+                    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None
+                    else addr
+                )
+                if allow_loopback and check_addr.is_loopback:
+                    continue
+            except ValueError:
+                pass
+            if is_ip_blocked(ip):
+                raise SSRFError(f"Hostname '{hostname}' resolved to blocked IP '{ip}'.")
+
+    return cleaned
+
+
 def resolve_redirect_url(
     current_url: str,
     location_header: str,

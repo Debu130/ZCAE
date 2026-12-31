@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { FieldLabel, Input, Switch } from '../ui/Input';
 import { useToast } from '../../hooks/useToast';
 import { api } from '../../lib/apiClient';
+import { adaptSidecarStatusFromApi } from '../../lib/adapters';
 import type { AppSettings, SidecarStatus } from '../../types/api';
 
 interface BaileysTabProps {
@@ -22,8 +23,8 @@ export function BaileysTab({ settings, onSaved }: BaileysTabProps) {
 
   const loadStatus = useCallback(async () => {
     try {
-      const data = await api.get<SidecarStatus>('/channels/baileys/status');
-      setStatus(data);
+      const data = await api.get<unknown>('/channels/baileys/status');
+      setStatus(adaptSidecarStatusFromApi(data));
     } catch {
       setStatus(null);
     }

@@ -31,6 +31,7 @@ export type ApprovalCategory =
 export type ApprovalStatus = 'pending' | 'approved' | 'edited_approved' | 'sent' | 'rejected' | 'expired';
 
 export type AiProviderType =
+  | 'chatgpt_oauth'
   | 'ollama'
   | 'gemini'
   | 'groq'
@@ -38,6 +39,15 @@ export type AiProviderType =
   | 'custom_openai'
   | 'openai_compatible'
   | 'manual_handoff';
+
+export type ChatGptOAuthState =
+  | 'not_connected'
+  | 'connecting'
+  | 'authorization_required'
+  | 'connected'
+  | 'expired'
+  | 'connection_failed'
+  | 'disconnected';
 
 export type OutreachEngineState = 'running' | 'paused' | 'stopped';
 
@@ -66,11 +76,21 @@ export interface HealthResponse {
   uptime_seconds?: number;
 }
 
+export interface UserPublic {
+  id: string;
+  username: string;
+  email?: string | null;
+  role: string;
+  preferred_ai_provider?: string | null;
+}
+
 export interface AuthStatus {
   password_enabled: boolean;
   authenticated: boolean;
   is_localhost: boolean;
   expose_warning?: boolean;
+  allow_registration?: boolean;
+  user?: UserPublic | null;
   session_expires_at?: string | null;
 }
 
@@ -326,6 +346,7 @@ export interface AiProviderConfig {
   type: AiProviderType;
   label: string;
   enabled: boolean;
+  configured?: boolean;
   priority: number;
   base_url?: string | null;
   model: string;
@@ -334,7 +355,142 @@ export interface AiProviderConfig {
   last_test_ok?: boolean | null;
   last_test_latency_ms?: number | null;
   last_test_error?: string | null;
+  connection_state?: ChatGptOAuthState | string | null;
+  requires_api_key?: boolean;
+  requires_approval?: boolean;
+  approval_url?: string | null;
+  eligibility_note?: string | null;
+  has_plan_usage_scope?: boolean | null;
+  plan_type?: string | null;
+  account_email?: string | null;
+  capabilities?: string[];
 }
+
+export interface AiProvidersResponse {
+  fallback_order: string[];
+  preferred_provider: string | null;
+  providers: AiProviderConfig[];
+}
+
+export interface ChatGptOAuthStatus {
+  state: ChatGptOAuthState;
+  provider: string;
+  configured: boolean;
+  mode: string;
+  account_email: string | null;
+  plan_type: string | null;
+  eligible: boolean | null;
+  eligibility_note: string | null;
+  granted_scopes: string[];
+  has_plan_usage_scope: boolean;
+  expires_at: string | null;
+  earliest_refresh_at: string | null;
+  last_verified_at: string | null;
+  last_error: string | null;
+  requires_approval: boolean;
+  approval_url: string | null;
+  callback_url: string | null;
+  standalone_notice?: boolean;
+}
+
+export interface ChatGptOAuthStartResponse {
+  state: ChatGptOAuthState;
+  status: string;
+  authorization_url: string | null;
+  callback_url: string | null;
+  oauth_state: string | null;
+  mode: string;
+}
+
+export interface ChatGptOAuthVerifyResponse {
+  ok: boolean;
+  models: string[];
+  status: ChatGptOAuthStatus;
+}
+
+export interface ChatConversation {
+  id: string;
+  user_id: string;
+  title: string;
+  provider?: string | null;
+  model?: string | null;
+  system_prompt?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversation_id: string;
+  user_id: string;
+  role: 'system' | 'user' | 'assistant' | string;
+  content: string;
+  provider?: string | null;
+  model?: string | null;
+  status: 'completed' | 'streaming' | 'failed' | string;
+  error_message?: string | null;
+  latency_ms?: number | null;
+  metadata?: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ChatConversationDetail extends ChatConversation {
+  messages: ChatMessage[];
+}
+
+export interface ChatConversationListResponse {
+  items: ChatConversation[];
+  total: number;
+}
+
+export interface ChatSendRequest {
+  conversation_id?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  message: string;
+  system_prompt?: string | null;
+  retry_message_id?: string | null;
+}
+
+export interface ChatSendResponse {
+  conversation: ChatConversation;
+  user_message: ChatMessage;
+  assistant_message: ChatMessage;
+  provider: string;
+  model: string;
+  latency_ms: number;
+}
+
+export type ChatStreamEvent =
+  | {
+      type: 'meta';
+      data: {
+        conversation_id: string;
+        user_message_id: string;
+        assistant_message_id: string;
+        provider: string;
+        model?: string | null;
+      };
+    }
+  | { type: 'delta'; data: { text: string } }
+  | {
+      type: 'done';
+      data: {
+        conversation_id: string;
+        assistant_message: ChatMessage;
+        provider: string;
+        model?: string | null;
+        latency_ms?: number;
+      };
+    }
+  | {
+      type: 'error';
+      data: {
+        message: string;
+        status_code?: number;
+        assistant_message_id?: string;
+      };
+    };
 
 export interface AiRunLog {
   id: string;

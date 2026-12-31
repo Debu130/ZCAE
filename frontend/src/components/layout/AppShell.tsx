@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AlertTriangle, WifiOff, Smartphone, Server } from 'lucide-react';
+import { AlertTriangle, Menu, WifiOff, Smartphone, Server } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { BottomNav } from './BottomNav';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
@@ -14,6 +14,7 @@ import type { OutreachEngineState } from '../../types/api';
 
 const PAGE_TITLES: Record<string, string> = {
   '/': 'ZCAE',
+  '/chat': 'AI Chat',
   '/leads': 'Leads',
   '/approvals': 'Approval Queue',
   '/conversations': 'Inbox',
@@ -71,12 +72,14 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      {/* Desktop Sidebar */}
+      {/* Desktop Sidebar & Mobile Drawer */}
       <Sidebar
         pendingApprovals={pendingApprovals}
         engineState={engineState}
         apiOffline={!isStandalone && apiOffline}
+        isStandalone={isStandalone}
         passwordEnabled={Boolean(!isStandalone && status?.password_enabled)}
+        user={isStandalone ? null : status?.user}
         onLogout={() => void logout()}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
@@ -85,8 +88,16 @@ export function AppShell() {
       <div className="lg:pl-60 flex min-h-screen flex-col">
         {/* Clean Google Material 3 App Bar */}
         <header className="sticky top-0 z-30 border-b border-[#E8EAED] bg-white/95 backdrop-blur-md pt-safe">
-          <div className="flex h-14 items-center justify-between px-4 lg:px-6">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-14 items-center justify-between px-3 sm:px-4 lg:px-6">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                aria-label="Open navigation menu"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#444746] hover:bg-surface-tonal lg:hidden transition-colors"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
               <ZcaeLogo size={28} className="shrink-0 lg:hidden" />
               <h1 className="truncate text-[17px] font-semibold tracking-tight text-[#1F1F1F]">
                 {pageTitle}
@@ -103,6 +114,11 @@ export function AppShell() {
                   <>
                     <Smartphone className="h-3 w-3 text-gblue" />
                     <span>On-Device</span>
+                  </>
+                ) : apiOffline ? (
+                  <>
+                    <Server className="h-3 w-3 text-rose-500" />
+                    <span className="text-rose-700">Offline</span>
                   </>
                 ) : (
                   <>
@@ -177,7 +193,7 @@ export function AppShell() {
       </div>
 
       {/* Mobile Material 3 Bottom Nav */}
-      <BottomNav pendingApprovals={pendingApprovals} />
+      <BottomNav />
     </div>
   );
 }

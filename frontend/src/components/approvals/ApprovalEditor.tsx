@@ -200,10 +200,13 @@ export function ApprovalEditor({
               Copy & Manual Send:
             </span>
             {wameUrl && (
-              <a href={wameUrl} target="_blank" rel="noopener noreferrer">
-                <Button size="xs" variant="outline">
-                  <ExternalLink className="h-3 w-3 text-emerald-600" /> Open wa.me
-                </Button>
+              <a
+                href={wameUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"
+              >
+                <ExternalLink className="h-3 w-3 text-emerald-600" /> Open wa.me
               </a>
             )}
             <Button

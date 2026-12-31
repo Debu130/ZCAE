@@ -19,11 +19,14 @@ from app.services.ai_hub.base import (
     AIResponse,
     estimate_tokens,
 )
+from app.services.ai_hub.chatgpt_oauth import ChatGPTOAuthProvider
 from app.services.ai_hub.gemini import GeminiProvider
 from app.services.ai_hub.ollama import OllamaProvider
 from app.services.ai_hub.openai_compat import OpenAICompatProvider
+from app.services.openai_oauth import ChatGPTOAuthState, OpenAIOAuthService
 
 DEFAULT_FALLBACK_ORDER = ["ollama", "gemini", "groq", "openrouter", "custom_openai"]
+ALL_PROVIDER_NAMES = ["chatgpt_oauth", *DEFAULT_FALLBACK_ORDER, "manual_handoff"]
 
 PROVIDER_SECRET_KEYS = {
     "gemini": "gemini_api_key",
@@ -33,11 +36,33 @@ PROVIDER_SECRET_KEYS = {
 }
 
 DEFAULT_MODELS = {
+    "chatgpt_oauth": "gpt-5",
     "ollama": "llama3.2",
     "gemini": "gemini-2.0-flash",
     "groq": "llama-3.3-70b-versatile",
     "openrouter": "meta-llama/llama-3.3-70b-instruct:free",
     "custom_openai": "gpt-4o-mini",
+    "manual_handoff": "external-browser",
+}
+
+PROVIDER_DISPLAY_NAMES = {
+    "chatgpt_oauth": "ChatGPT (Sign in with ChatGPT)",
+    "ollama": "Ollama (Local)",
+    "gemini": "Google Gemini",
+    "groq": "Groq",
+    "openrouter": "OpenRouter",
+    "custom_openai": "Custom OpenAI-Compatible",
+    "manual_handoff": "Manual Browser Handoff",
+}
+
+PROVIDER_CAPABILITIES = {
+    "chatgpt_oauth": ["chat", "streaming", "oauth_siwc", "no_api_key"],
+    "ollama": ["chat", "local", "offline", "no_api_key"],
+    "gemini": ["chat", "free_tier_key"],
+    "groq": ["chat", "fast_inference", "free_tier_key"],
+    "openrouter": ["chat", "multi_model", "free_tier_key"],
+    "custom_openai": ["chat", "custom_endpoint"],
+    "manual_handoff": ["prompt_builder", "copy_paste", "no_api_key"],
 }
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
@@ -53,6 +78,7 @@ class AIHub:
         repos: RepositorySet,
         vault: SecretVault,
         settings: Settings,
+        oauth_service: OpenAIOAuthService | None = None,
         cooldown_seconds: float = 120.0,
         providers_override: dict[str, AIProvider] | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -60,6 +86,7 @@ class AIHub:
         self.repos = repos
         self.vault = vault
         self.settings = settings
+        self.oauth_service = oauth_service
         self.cooldown_seconds = cooldown_seconds
         self._providers_override = providers_override
         self._transport = transport
@@ -154,12 +181,72 @@ class AIHub:
             ),
         }
 
-    async def get_providers_status(self) -> dict[str, Any]:
+    async def build_provider_for_user(
+        self,
+        name: str,
+        user_id: str,
+        *,
+        model: str | None = None,
+    ) -> AIProvider | None:
+        norm = (name or "").strip().lower()
+        if norm == "chatgpt_oauth":
+            if self.oauth_service is None:
+                return None
+            return ChatGPTOAuthProvider(
+                oauth_service=self.oauth_service,
+                user_id=user_id,
+                model=model or self.settings.openai_siwc_default_model,
+                transport=self._transport,
+            )
+        providers = await self.build_providers()
+        prov = providers.get(norm)
+        if prov is not None and model:
+            prov.model = model.strip()
+        return prov
+
+    async def get_providers_status(self, *, user_id: str = "default-admin") -> dict[str, Any]:
         order = await self.get_fallback_order()
         providers = await self.build_providers()
         secret_meta = await self.repos.settings.list_secret_metadata()
+        user = await self.repos.users.get(user_id)
+        preferred = user.get("preferred_ai_provider") if user else None
 
         items: list[dict[str, Any]] = []
+
+        # 1. Official ChatGPT (Sign in with ChatGPT) OAuth provider with live per-user state.
+        if self.oauth_service is not None:
+            cgpt = await self.oauth_service.get_status(user_id)
+            cgpt_state = str(cgpt.get("state") or ChatGPTOAuthState.NOT_CONNECTED.value)
+            is_connected = (
+                cgpt_state == ChatGPTOAuthState.CONNECTED.value
+                and bool(cgpt.get("has_plan_usage_scope"))
+                and cgpt.get("eligible") is not False
+            )
+            items.append(
+                {
+                    "name": "chatgpt_oauth",
+                    "display_name": PROVIDER_DISPLAY_NAMES["chatgpt_oauth"],
+                    "enabled": is_connected or preferred == "chatgpt_oauth",
+                    "configured": bool(cgpt.get("configured")),
+                    "model": self.settings.openai_siwc_default_model or DEFAULT_MODELS["chatgpt_oauth"],
+                    "base_url": self.oauth_service.api_base_url,
+                    "has_api_key": False,
+                    "api_key_hint": "",
+                    "cooldown_until": self._cooldown_iso("chatgpt_oauth"),
+                    "last_error": cgpt.get("last_error") or self._last_errors.get("chatgpt_oauth"),
+                    "connection_state": cgpt_state,
+                    "requires_api_key": False,
+                    "requires_approval": bool(cgpt.get("requires_approval")),
+                    "approval_url": cgpt.get("approval_url"),
+                    "eligibility_note": cgpt.get("eligibility_note"),
+                    "has_plan_usage_scope": bool(cgpt.get("has_plan_usage_scope")),
+                    "plan_type": cgpt.get("plan_type"),
+                    "account_email": cgpt.get("account_email"),
+                    "capabilities": list(PROVIDER_CAPABILITIES["chatgpt_oauth"]),
+                }
+            )
+
+        # 2. Existing AI Hub providers (order preserved).
         ordered_names = list(dict.fromkeys([*order, *DEFAULT_FALLBACK_ORDER]))
         for name in ordered_names:
             prov = providers.get(name)
@@ -171,6 +258,7 @@ class AIHub:
             items.append(
                 {
                     "name": name,
+                    "display_name": PROVIDER_DISPLAY_NAMES.get(name, name),
                     "enabled": name in order,
                     "configured": prov.is_configured(),
                     "model": prov.model,
@@ -179,13 +267,55 @@ class AIHub:
                     "api_key_hint": str(meta.get("hint", "")) if meta else "",
                     "cooldown_until": self._cooldown_iso(name),
                     "last_error": self._last_errors.get(name),
+                    "connection_state": "connected" if prov.is_configured() else "not_connected",
+                    "requires_api_key": name != "ollama",
+                    "requires_approval": False,
+                    "approval_url": None,
+                    "eligibility_note": None,
+                    "has_plan_usage_scope": None,
+                    "plan_type": None,
+                    "account_email": None,
+                    "capabilities": list(PROVIDER_CAPABILITIES.get(name, ["chat"])),
                 }
             )
-        return {"fallback_order": order, "providers": items}
 
-    async def test_provider(self, name: str) -> dict[str, Any]:
-        providers = await self.build_providers()
-        prov = providers.get(name)
+        # 3. Manual Browser Handoff option (zero-cost copy/paste fallback).
+        items.append(
+            {
+                "name": "manual_handoff",
+                "display_name": PROVIDER_DISPLAY_NAMES["manual_handoff"],
+                "enabled": True,
+                "configured": True,
+                "model": DEFAULT_MODELS["manual_handoff"],
+                "base_url": None,
+                "has_api_key": False,
+                "api_key_hint": "",
+                "cooldown_until": None,
+                "last_error": None,
+                "connection_state": "connected",
+                "requires_api_key": False,
+                "requires_approval": False,
+                "approval_url": None,
+                "eligibility_note": "Opens prompt in your browser (ChatGPT/Gemini) for copy-paste drafting.",
+                "has_plan_usage_scope": None,
+                "plan_type": None,
+                "account_email": None,
+                "capabilities": list(PROVIDER_CAPABILITIES["manual_handoff"]),
+            }
+        )
+
+        return {"fallback_order": order, "preferred_provider": preferred, "providers": items}
+
+    async def test_provider(self, name: str, *, user_id: str = "default-admin") -> dict[str, Any]:
+        if name == "manual_handoff":
+            return {
+                "provider": name,
+                "ok": True,
+                "latency_ms": 0,
+                "model": DEFAULT_MODELS["manual_handoff"],
+                "message": "Manual browser handoff is always available.",
+            }
+        prov = await self.build_provider_for_user(name, user_id)
         if prov is None:
             return {
                 "provider": name,

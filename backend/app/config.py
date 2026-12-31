@@ -61,6 +61,19 @@ class Settings(BaseSettings):
 
     gmail_oauth_redirect_uri: str = "http://127.0.0.1:8000/api/channels/gmail/oauth/callback"
 
+    # Multi-user registration toggle (default true for local self-hosted platform).
+    zcae_allow_registration: bool = True
+
+    # Official OpenAI "Sign in with ChatGPT" (SIWC) OAuth settings.
+    # Modes: "open_source_local" (default, no waitlist) | "registered_client" (approval-gated).
+    openai_siwc_mode: str = "open_source_local"
+    openai_siwc_issuer: str = "https://auth.openai.com"
+    openai_siwc_client_id: str = ""
+    openai_siwc_redirect_uri: str = ""
+    openai_siwc_api_base_url: str = "https://api.openai.com/v1"
+    openai_siwc_default_model: str = "gpt-5"
+    openai_siwc_approval_url: str = "https://openai.com/form/sign-in-with-chatgpt-interest/"
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: object) -> list[str]:

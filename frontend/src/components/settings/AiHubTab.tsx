@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ArrowDown, ArrowUp, CheckCircle2, Play, Save, XCircle } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Card, CardContent } from '../ui/Card';
 import { FieldLabel, Input, Switch } from '../ui/Input';
+import { ChatGptConnectCard } from '../ai/ChatGptConnectCard';
 import { useToast } from '../../hooks/useToast';
 import { api } from '../../lib/apiClient';
 import { adaptAiProvidersFromApi } from '../../lib/adapters';
@@ -11,22 +13,31 @@ import type { AiProviderConfig } from '../../types/api';
 
 export function AiHubTab() {
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [providers, setProviders] = useState<AiProviderConfig[]>([]);
   const [apiKeys, setApiKeys] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testingName, setTestingName] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await api.get<unknown>('/ai/providers');
       const list = adaptAiProvidersFromApi(res);
-      setProviders([...list].sort((a, b) => a.priority - b.priority));
+      setProviders(
+        [...list]
+          .filter((p) => p.name !== 'chatgpt_oauth')
+          .sort((a, b) => a.priority - b.priority)
+      );
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
+
+  const handleChatGptStatusChange = useCallback(() => {
+    void load(true);
+  }, [load]);
 
   useEffect(() => {
     void load();
@@ -48,7 +59,13 @@ export function AiHubTab() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const fallbackOrder = providers.map((p) =>
+      const enabledProviders = providers.filter((p) => p.enabled && p.name !== 'manual_handoff');
+      if (enabledProviders.length === 0) {
+        toast('Enable at least one AI provider before saving', { variant: 'warning' });
+        setSaving(false);
+        return;
+      }
+      const fallbackOrder = enabledProviders.map((p) =>
         p.name === 'openai_compatible' ? 'custom_openai' : p.name || p.type
       );
       const body: Record<string, unknown> = {
@@ -79,7 +96,7 @@ export function AiHubTab() {
       await api.put('/ai/providers', body);
       setApiKeys({});
       toast('AI Hub fallback chain saved', { variant: 'success' });
-      await load();
+      await load(true);
     } catch (err) {
       toast('Failed to save AI providers', {
         description: err instanceof Error ? err.message : undefined,
@@ -106,7 +123,7 @@ export function AiHubTab() {
           variant: 'warning',
         });
       }
-      await load();
+      await load(true);
     } catch (err) {
       toast(`${p.label || key} test failed`, {
         description: err instanceof Error ? err.message : undefined,
@@ -123,10 +140,16 @@ export function AiHubTab() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Official ChatGPT OAuth Connection Card (zero API keys) */}
+      <ChatGptConnectCard
+        onOpenChat={() => navigate('/chat')}
+        onStatusChange={handleChatGptStatusChange}
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
         <p className="text-xs text-slate-600">
-          Priority-ordered fallback chain: local <strong>Ollama</strong> runs first by default,
-          falling back automatically to Gemini, Groq, OpenRouter, custom OpenAI-compatible
+          Priority-ordered fallback chain for automated workers: local <strong>Ollama</strong> runs
+          first by default, falling back to Gemini, Groq, OpenRouter, custom OpenAI-compatible
           endpoints, or 1-click manual handoff.
         </p>
         <Button size="sm" loading={saving} onClick={() => void handleSave()}>
@@ -144,13 +167,20 @@ export function AiHubTab() {
         <div className="space-y-3">
           {providers.map((p, idx) => {
             const pKey = p.name || p.type;
-            const needsKey = p.type !== 'ollama' && p.type !== 'manual_handoff';
+            const needsKey =
+              p.type !== 'ollama' && p.type !== 'manual_handoff' && p.type !== 'chatgpt_oauth';
+            const baseUrlPlaceholder =
+              p.type === 'ollama'
+                ? 'http://127.0.0.1:11434'
+                : p.type === 'custom_openai' || p.type === 'openai_compatible'
+                  ? 'https://your-endpoint.example/v1'
+                  : 'Default provider endpoint';
             return (
               <Card key={pKey}>
                 <CardContent className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-700 tabular-nums">
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-subtle text-xs font-bold text-gblue tabular-nums">
                         {idx + 1}
                       </span>
                       <div>
@@ -183,6 +213,7 @@ export function AiHubTab() {
                         disabled={idx === 0}
                         onClick={() => move(idx, -1)}
                         title="Move up"
+                        aria-label={`Move ${p.label || pKey} up`}
                       >
                         <ArrowUp className="h-3.5 w-3.5" />
                       </Button>
@@ -192,6 +223,7 @@ export function AiHubTab() {
                         disabled={idx === providers.length - 1}
                         onClick={() => move(idx, 1)}
                         title="Move down"
+                        aria-label={`Move ${p.label || pKey} down`}
                       >
                         <ArrowDown className="h-3.5 w-3.5" />
                       </Button>
@@ -206,6 +238,7 @@ export function AiHubTab() {
                       <Switch
                         checked={p.enabled}
                         onChange={(val) => updateProvider(idx, { enabled: val })}
+                        aria-label={`Toggle ${p.label || pKey}`}
                       />
                     </div>
                   </div>
@@ -225,7 +258,7 @@ export function AiHubTab() {
                         <Input
                           value={p.base_url || ''}
                           onChange={(e) => updateProvider(idx, { base_url: e.target.value })}
-                          placeholder="http://127.0.0.1:11434"
+                          placeholder={baseUrlPlaceholder}
                         />
                       </div>
                       {needsKey && (

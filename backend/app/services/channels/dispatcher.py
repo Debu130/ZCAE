@@ -129,10 +129,11 @@ async def dispatch_outbound_message(
         )
 
     if channel in ("linkedin_dm", "instagram_dm"):
-        profile_url = (
-            lead.get("linkedin_url") if channel == "linkedin_dm" else lead.get("instagram_handle")
-        )
-        target = str(profile_url or lead.get("instagram_handle") or lead.get("business_name") or "")
+        socials = lead.get("socials") if isinstance(lead.get("socials"), dict) else {}
+        linkedin_url = socials.get("linkedin") or lead.get("linkedin_url")
+        instagram_val = socials.get("instagram") or lead.get("instagram_handle")
+        profile_url = linkedin_url if channel == "linkedin_dm" else instagram_val
+        target = str(profile_url or instagram_val or lead.get("business_name") or "")
         adapter_dm = SocialDMAdapter(channel)
         return await adapter_dm.send(
             OutboundMessage(

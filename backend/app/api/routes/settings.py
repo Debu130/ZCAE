@@ -8,9 +8,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.dependencies import (
     AUTH_PASSWORD_HASH_SETTING,
+    AUTH_TOKEN_VERSION_SETTING,
     get_alert_service,
     get_repos,
     get_vault,
+    require_admin,
     require_auth,
 )
 from app.repositories.base import RepositorySet
@@ -30,7 +32,10 @@ from app.services.alerts import AlertService
 
 router = APIRouter(prefix="/settings", tags=["settings"], dependencies=[Depends(require_auth)])
 
-_DISALLOWED_SETTING_KEYS = {AUTH_PASSWORD_HASH_SETTING}
+_DISALLOWED_SETTING_KEYS = {
+    AUTH_PASSWORD_HASH_SETTING,
+    AUTH_TOKEN_VERSION_SETTING,
+}
 
 
 def _build_secret_summary(
@@ -82,13 +87,19 @@ async def get_settings_endpoint(repos: RepositorySet = Depends(get_repos)) -> Se
     )
 
 
-@router.put("", response_model=SettingsResponse)
+@router.put("", response_model=SettingsResponse, dependencies=[Depends(require_admin)])
 async def update_settings_endpoint(
     payload: SettingsUpdateRequest,
     repos: RepositorySet = Depends(get_repos),
     alerts: AlertService = Depends(get_alert_service),
 ) -> SettingsResponse:
     """Update non-secret runtime settings."""
+    forbidden = sorted(k for k in payload.settings if k in _DISALLOWED_SETTING_KEYS)
+    if forbidden:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Protected internal setting(s) cannot be modified: {', '.join(forbidden)}",
+        )
     sanitized = {k: v for k, v in payload.settings.items() if k not in _DISALLOWED_SETTING_KEYS}
     await repos.settings.set_many(sanitized)
     await repos.audit.log(
@@ -101,7 +112,7 @@ async def update_settings_endpoint(
     return await get_settings_endpoint(repos)
 
 
-@router.put("/secrets", response_model=SecretsUpdateResponse)
+@router.put("/secrets", response_model=SecretsUpdateResponse, dependencies=[Depends(require_admin)])
 async def update_secrets_endpoint(
     payload: SecretsUpdateRequest,
     repos: RepositorySet = Depends(get_repos),
@@ -152,7 +163,7 @@ async def update_secrets_endpoint(
     )
 
 
-@router.post("/pause", response_model=PauseResponse)
+@router.post("/pause", response_model=PauseResponse, dependencies=[Depends(require_admin)])
 async def pause_outreach(
     payload: PauseRequest,
     repos: RepositorySet = Depends(get_repos),
@@ -180,7 +191,7 @@ async def pause_outreach(
     return PauseResponse(outreach_paused=payload.paused, reason=payload.reason)
 
 
-@router.post("/alerts/test", response_model=dict[str, Any])
+@router.post("/alerts/test", response_model=dict[str, Any], dependencies=[Depends(require_admin)])
 async def test_alerts_endpoint(
     channel: str = "all",
     alerts: AlertService = Depends(get_alert_service),

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Globe, Sparkles, MessageSquare, Ban, ShieldCheck } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -15,6 +15,7 @@ import type { Lead } from '../types/api';
 
 export function LeadDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { toast } = useToast();
   const [lead, setLead] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,11 +49,9 @@ export function LeadDetailPage() {
         title="Lead not found"
         description="This lead may have been deleted or the backend API is unreachable."
         action={
-          <Link to="/leads">
-            <Button size="sm" variant="outline">
-              <ArrowLeft className="h-3.5 w-3.5" /> Back to Leads
-            </Button>
-          </Link>
+          <Button size="sm" variant="outline" onClick={() => navigate('/leads')}>
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to Leads
+          </Button>
         }
       />
     );
@@ -83,11 +82,9 @@ export function LeadDetailPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link to="/leads">
-            <Button variant="outline" size="sm">
-              <ArrowLeft className="h-3.5 w-3.5" /> Leads
-            </Button>
-          </Link>
+          <Button variant="outline" size="sm" onClick={() => navigate('/leads')}>
+            <ArrowLeft className="h-3.5 w-3.5" /> Leads
+          </Button>
           <div>
             <h2 className="text-lg font-bold text-slate-900">{lead.business_name}</h2>
             <p className="text-xs text-slate-500">
@@ -116,11 +113,13 @@ export function LeadDetailPage() {
           >
             Regenerate Strategy
           </Button>
-          <Link to={`/conversations?lead_id=${encodeURIComponent(lead.id)}`}>
-            <Button size="sm" variant="secondary">
-              <MessageSquare className="h-3.5 w-3.5" /> Inbox
-            </Button>
-          </Link>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => navigate(`/conversations?lead_id=${encodeURIComponent(lead.id)}`)}
+          >
+            <MessageSquare className="h-3.5 w-3.5" /> Inbox
+          </Button>
         </div>
       </div>
 

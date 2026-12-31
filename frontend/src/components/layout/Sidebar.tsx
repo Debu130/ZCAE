@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
+  Sparkles,
   Users,
   ShieldCheck,
   MessageSquare,
@@ -8,16 +10,19 @@ import {
   Settings,
   X,
   LogOut,
+  User,
 } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { ZcaeLogo } from '../ui/ZcaeLogo';
-import type { OutreachEngineState } from '../../types/api';
+import type { OutreachEngineState, UserPublic } from '../../types/api';
 
 interface SidebarProps {
   pendingApprovals: number;
   engineState: OutreachEngineState;
   apiOffline: boolean;
+  isStandalone: boolean;
   passwordEnabled: boolean;
+  user?: UserPublic | null;
   onLogout: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -25,9 +30,10 @@ interface SidebarProps {
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/chat', label: 'AI Chat', icon: Sparkles },
   { to: '/leads', label: 'Leads & CRM', icon: Users },
   { to: '/approvals', label: 'Approval Queue', icon: ShieldCheck, badgeKey: 'approvals' as const },
-  { to: '/conversations', label: 'Conversations', icon: MessageSquare },
+  { to: '/conversations', label: 'Inbox', icon: MessageSquare },
   { to: '/services', label: 'Services & Playbook', icon: Briefcase },
   { to: '/settings', label: 'Settings & AI Hub', icon: Settings },
 ];
@@ -36,26 +42,39 @@ export function Sidebar({
   pendingApprovals,
   engineState,
   apiOffline,
+  isStandalone,
   passwordEnabled,
+  user,
   onLogout,
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
-  const statusDotClass = apiOffline
-    ? 'bg-rose-400'
-    : engineState === 'running'
-    ? 'bg-emerald-400'
-    : engineState === 'paused'
-    ? 'bg-amber-400'
-    : 'bg-slate-400';
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileOpen, onCloseMobile]);
 
-  const statusText = apiOffline
-    ? 'API Offline'
-    : engineState === 'running'
-    ? 'Engine Running'
-    : engineState === 'paused'
-    ? 'Engine Paused'
-    : 'Engine Stopped';
+  const statusDotClass =
+    !isStandalone && apiOffline
+      ? 'bg-rose-400'
+      : engineState === 'running'
+        ? 'bg-emerald-400'
+        : engineState === 'paused'
+          ? 'bg-amber-400'
+          : 'bg-slate-400';
+
+  const statusText =
+    !isStandalone && apiOffline
+      ? 'API Offline'
+      : engineState === 'running'
+        ? 'Engine Running'
+        : engineState === 'paused'
+          ? 'Engine Paused'
+          : 'Engine Stopped';
 
   const content = (
     <div className="flex h-full w-60 flex-col bg-rail text-slate-200 select-none">
@@ -81,7 +100,7 @@ export function Sidebar({
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+      <nav aria-label="Sidebar navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           return (
@@ -92,9 +111,9 @@ export function Sidebar({
               onClick={onCloseMobile}
               className={({ isActive }) =>
                 cn(
-                  'group flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                  'group flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition-colors',
                   isActive
-                    ? 'bg-indigo-600 text-white shadow-sm'
+                    ? 'bg-gblue text-white shadow-sm'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                 )
               }
@@ -113,25 +132,38 @@ export function Sidebar({
         })}
       </nav>
 
-      {/* Bottom Engine Status */}
+      {/* Bottom User & Engine Status */}
       <div className="border-t border-slate-800 p-3 space-y-2">
-        <div className="rounded-lg bg-slate-800/70 px-3 py-2.5">
+        {user && (
+          <div className="flex items-center gap-2 rounded-xl bg-slate-800/60 px-3 py-2">
+            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gblue/20 text-sky-300">
+              <User className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium text-white">{user.username}</p>
+              <p className="truncate text-[10px] text-slate-400">
+                {user.email || user.role}
+              </p>
+            </div>
+          </div>
+        )}
+        <div className="rounded-xl bg-slate-800/70 px-3 py-2.5">
           <div className="flex items-center gap-2">
             <span className={cn('h-2 w-2 rounded-full shrink-0', statusDotClass)} />
             <span className="truncate text-xs font-medium text-slate-200">{statusText}</span>
           </div>
           <p className="mt-1 text-[10px] text-slate-400">
-            Local-first • SQLite • /api
+            {isStandalone ? 'Mode B • On-Device Storage' : 'Mode A • SQLite • /api'}
           </p>
         </div>
         {passwordEnabled && (
           <button
             type="button"
             onClick={onLogout}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-white transition-colors"
           >
             <LogOut className="h-3.5 w-3.5" />
-            Lock Dashboard
+            Sign Out
           </button>
         )}
       </div>
@@ -147,7 +179,12 @@ export function Sidebar({
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
           <div
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px]"
             onClick={onCloseMobile}

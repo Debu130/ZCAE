@@ -5,12 +5,14 @@ from __future__ import annotations
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.api.router import api_router
+from app.api.routes.oauth_chatgpt import process_oauth_callback
 from app.config import Settings, get_settings
 from app.db.connection import DatabaseManager
 from app.db.migrations import run_migrations
@@ -22,6 +24,8 @@ from app.services.ai_hub.hub import AIHub
 from app.services.alerts import AlertService, EventBus
 from app.services.analytics import AnalyticsService
 from app.services.autonomy import AutonomyEngine
+from app.services.chat_service import ChatService
+from app.services.openai_oauth import OpenAIOAuthService
 from app.services.sales_brain import SalesBrain
 from app.workers.followup_worker import FollowupWorker
 from app.workers.gmail_poller import GmailPollerWorker
@@ -57,7 +61,14 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
         event_bus = EventBus()
         alert_service = AlertService(event_bus, repos=repos, vault=vault)
-        ai_hub = AIHub(repos=repos, vault=vault, settings=settings)
+        openai_oauth_service = OpenAIOAuthService(repos=repos, vault=vault, settings=settings)
+        ai_hub = AIHub(
+            repos=repos,
+            vault=vault,
+            settings=settings,
+            oauth_service=openai_oauth_service,
+        )
+        chat_service = ChatService(repos=repos, ai_hub=ai_hub)
         sales_brain = SalesBrain(repos=repos, ai_hub=ai_hub)
         autonomy_engine = AutonomyEngine(
             repos=repos,
@@ -95,7 +106,9 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         app.state.login_rate_limiter = LoginRateLimiter(max_attempts=5, window_seconds=60)
         app.state.event_bus = event_bus
         app.state.alert_service = alert_service
+        app.state.openai_oauth_service = openai_oauth_service
         app.state.ai_hub = ai_hub
+        app.state.chat_service = chat_service
         app.state.sales_brain = sales_brain
         app.state.autonomy_engine = autonomy_engine
         app.state.analytics_service = analytics_service
@@ -127,6 +140,27 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     )
 
     app.include_router(api_router)
+
+    @app.get("/auth/callback", include_in_schema=False)
+    async def loopback_oauth_callback(
+        request: Request,
+        code: str | None = Query(default=None),
+        state: str | None = Query(default=None),
+        error: str | None = Query(default=None),
+        error_description: str | None = Query(default=None),
+        format: str | None = Query(default=None),
+    ) -> Any:
+        """Loopback OAuth callback endpoint matching `http://127.0.0.1:<port>/auth/callback`."""
+        return await process_oauth_callback(
+            request=request,
+            oauth_service=request.app.state.openai_oauth_service,
+            code=code,
+            state=state,
+            error=error,
+            error_description=error_description,
+            response_format=format,
+        )
+
     return app
 
 

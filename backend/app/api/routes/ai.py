@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.dependencies import (
     get_ai_hub,
     get_alert_service,
+    get_current_user,
     get_repos,
     get_vault,
     require_auth,
@@ -26,7 +27,9 @@ from app.schemas.ai import (
     ManualHandoffImportRequest,
 )
 from app.security.crypto import SecretVault
+from app.security.ssrf import SSRFError, validate_ai_base_url
 from app.services.ai_hub.hub import (
+    ALL_PROVIDER_NAMES,
     DEFAULT_FALLBACK_ORDER,
     PROVIDER_SECRET_KEYS,
     AIHub,
@@ -44,11 +47,13 @@ router = APIRouter(prefix="/ai", tags=["ai"], dependencies=[Depends(require_auth
 @router.get("/providers", response_model=AIProvidersResponse)
 async def get_providers(
     ai_hub: AIHub = Depends(get_ai_hub),
+    current_user: dict[str, Any] = Depends(get_current_user),
 ) -> AIProvidersResponse:
-    """Return configured AI provider statuses (never returning plaintext API keys)."""
-    status_data = await ai_hub.get_providers_status()
+    """Return configured AI provider statuses (never returning plaintext API keys or tokens)."""
+    status_data = await ai_hub.get_providers_status(user_id=current_user["id"])
     return AIProvidersResponse(
         fallback_order=status_data["fallback_order"],
+        preferred_provider=status_data.get("preferred_provider"),
         providers=[AIProviderStatus(**item) for item in status_data["providers"]],
     )
 
@@ -59,9 +64,38 @@ async def update_providers(
     repos: RepositorySet = Depends(get_repos),
     vault: SecretVault = Depends(get_vault),
     ai_hub: AIHub = Depends(get_ai_hub),
+    current_user: dict[str, Any] = Depends(get_current_user),
 ) -> AIProvidersResponse:
-    """Update AI provider fallback order, model settings, and encrypted API keys."""
+    """Update AI provider fallback order, preferred active brain, model settings, and API keys."""
     settings_patch: dict[str, Any] = {}
+
+    has_global_mutation = any(
+        val is not None
+        for val in (
+            payload.fallback_order,
+            payload.ollama_base_url,
+            payload.ollama_model,
+            payload.gemini_model,
+            payload.groq_model,
+            payload.openrouter_model,
+            payload.custom_openai_base_url,
+            payload.custom_openai_model,
+        )
+    ) or bool(payload.api_keys)
+    if has_global_mutation and str(current_user.get("role") or "").lower() != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator privileges required to modify global AI provider settings or API keys.",
+        )
+
+    if payload.preferred_provider is not None:
+        pref = payload.preferred_provider.strip().lower()
+        if pref and pref not in ALL_PROVIDER_NAMES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unknown preferred provider '{payload.preferred_provider}'.",
+            )
+        await repos.users.update(current_user["id"], {"preferred_ai_provider": pref or None})
 
     if payload.fallback_order is not None:
         valid = [p.strip().lower() for p in payload.fallback_order if p.strip().lower() in DEFAULT_FALLBACK_ORDER]
@@ -83,7 +117,19 @@ async def update_providers(
     if payload.openrouter_model is not None:
         settings_patch["openrouter_model"] = payload.openrouter_model.strip()
     if payload.custom_openai_base_url is not None:
-        settings_patch["custom_openai_base_url"] = payload.custom_openai_base_url.strip().rstrip("/")
+        raw_custom_url = payload.custom_openai_base_url.strip().rstrip("/")
+        if raw_custom_url:
+            try:
+                settings_patch["custom_openai_base_url"] = validate_ai_base_url(
+                    raw_custom_url, allow_loopback=True, resolve_dns=False
+                )
+            except SSRFError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid custom OpenAI base URL: {exc}",
+                ) from exc
+        else:
+            settings_patch["custom_openai_base_url"] = ""
     if payload.custom_openai_model is not None:
         settings_patch["custom_openai_model"] = payload.custom_openai_model.strip()
 
@@ -111,15 +157,16 @@ async def update_providers(
             updated_keys.append(secret_key)
 
     await repos.audit.log(
-        actor="user",
+        actor=current_user["id"],
         action="ai_providers_updated",
         entity_type="ai_hub",
         details={"settings_keys": sorted(settings_patch.keys()), "secret_keys": sorted(updated_keys)},
     )
 
-    status_data = await ai_hub.get_providers_status()
+    status_data = await ai_hub.get_providers_status(user_id=current_user["id"])
     return AIProvidersResponse(
         fallback_order=status_data["fallback_order"],
+        preferred_provider=status_data.get("preferred_provider"),
         providers=[AIProviderStatus(**item) for item in status_data["providers"]],
     )
 
@@ -128,15 +175,16 @@ async def update_providers(
 async def test_provider(
     name: str,
     ai_hub: AIHub = Depends(get_ai_hub),
+    current_user: dict[str, Any] = Depends(get_current_user),
 ) -> AIProviderTestResponse:
     """Run a live healthcheck against a configured AI provider."""
     norm = name.strip().lower()
-    if norm not in DEFAULT_FALLBACK_ORDER:
+    if norm not in ALL_PROVIDER_NAMES:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Unknown AI provider '{name}'.",
         )
-    result = await ai_hub.test_provider(norm)
+    result = await ai_hub.test_provider(norm, user_id=current_user["id"])
     return AIProviderTestResponse(**result)
 
 

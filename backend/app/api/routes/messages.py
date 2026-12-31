@@ -83,8 +83,14 @@ async def draft_message(
     service = None
     if payload.service_id:
         service = await repos.services.get(payload.service_id)
-    elif lead.get("matched_service_id"):
-        service = await repos.services.get(lead["matched_service_id"])
+    elif payload.deal_id:
+        deal = await repos.deals.get(payload.deal_id)
+        if deal and deal.get("service_id"):
+            service = await repos.services.get(deal["service_id"])
+    if not service:
+        lead_deals, _ = await repos.deals.list(lead_id=lead["id"], limit=1)
+        if lead_deals and lead_deals[0].get("service_id"):
+            service = await repos.services.get(lead_deals[0]["service_id"])
     if not service:
         active_services = await repos.services.list(active_only=True)
         if active_services:
@@ -126,14 +132,15 @@ async def draft_message(
     if payload.channel == "whatsapp_click":
         metadata["wame_url"] = build_wame_url(str(lead.get("phone") or ""), body)
     elif payload.channel in ("linkedin_dm", "instagram_dm"):
-        profile_url = (
-            lead.get("linkedin_url") if payload.channel == "linkedin_dm" else lead.get("instagram_handle")
-        )
+        socials = lead.get("socials") if isinstance(lead.get("socials"), dict) else {}
+        linkedin_url = socials.get("linkedin") or lead.get("linkedin_url")
+        instagram_val = socials.get("instagram") or lead.get("instagram_handle")
+        profile_url = linkedin_url if payload.channel == "linkedin_dm" else instagram_val
         metadata["social_dm"] = build_dm_draft(
             payload.channel,
             body,
             profile_url=str(profile_url) if profile_url and str(profile_url).startswith("http") else None,
-            handle=lead.get("instagram_handle"),
+            handle=instagram_val,
         )
 
     settings_map = await repos.settings.get_all()
@@ -261,17 +268,21 @@ async def send_message(
 
     rate_warning = None
     if new_status == "sent":
+        deal = await repos.deals.get(message["deal_id"]) if message.get("deal_id") else None
+        if not deal:
+            lead_deals, _ = await repos.deals.list(lead_id=lead["id"], limit=1)
+            deal = lead_deals[0] if lead_deals else None
         await repos.analytics.record_event(
             {
                 "event_type": "send",
                 "channel": message["channel"],
-                "service_id": lead.get("matched_service_id"),
-                "strategy_tag": lead.get("strategy_tag"),
+                "service_id": deal.get("service_id") if deal else None,
+                "strategy_tag": deal.get("strategy_tag") if deal else None,
                 "lead_id": lead["id"],
-                "deal_id": message.get("deal_id"),
+                "deal_id": message.get("deal_id") or (deal.get("id") if deal else None),
             }
         )
-        if lead.get("status") in ("new", "enriched", "strategy_ready"):
+        if lead.get("status") in ("new", "enriched", "strategized"):
             await repos.leads.update(lead["id"], {"status": "contacted"})
         await alerts.emit_event("message_sent", {"message_id": message_id, "lead_id": lead["id"]})
 

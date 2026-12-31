@@ -83,12 +83,14 @@ export function normalizeLeadStage(raw: unknown): DealStage {
     case 'contacted':
       return 'contacted';
     case 'enriched':
+    case 'researched':
       return 'enriched';
     case 'replied':
       return 'replied';
     case 'negotiating':
       return 'negotiating';
     case 'meeting_booked':
+    case 'meeting_scheduled':
       return 'meeting_booked';
     case 'proposal_sent':
       return 'proposal_sent';
@@ -122,11 +124,22 @@ export function adaptAuthStatus(raw: unknown): AuthStatus {
   const authEnabled =
     typeof r.auth_enabled === 'boolean' ? r.auth_enabled : asBool(r.password_enabled, false);
   const exposeWarning = asBool(r.expose_warning, false);
+  const rawUser = r.user && typeof r.user === 'object' ? asRecord(r.user) : null;
   return {
     password_enabled: authEnabled,
     authenticated: asBool(r.authenticated, !authEnabled),
     is_localhost: typeof r.is_localhost === 'boolean' ? r.is_localhost : !exposeWarning,
     expose_warning: exposeWarning,
+    allow_registration: typeof r.allow_registration === 'boolean' ? r.allow_registration : false,
+    user: rawUser
+      ? {
+          id: asStr(rawUser.id, ''),
+          username: asStr(rawUser.username, 'user'),
+          email: asOptStr(rawUser.email),
+          role: asStr(rawUser.role, 'user'),
+          preferred_ai_provider: asOptStr(rawUser.preferred_ai_provider),
+        }
+      : null,
     session_expires_at: asOptStr(r.session_expires_at),
   };
 }
@@ -561,24 +574,29 @@ export function adaptAiProvidersFromApi(raw: unknown): AiProviderConfig[] {
   const list = asArray<AnyRecord>(r.providers ?? raw);
 
   const labelMap: Record<string, string> = {
+    chatgpt_oauth: 'ChatGPT (Official Sign in)',
     ollama: 'Ollama (Local Default)',
     gemini: 'Google Gemini (Free Tier)',
     groq: 'Groq (Free Tier)',
     openrouter: 'OpenRouter (:free)',
     custom_openai: 'Custom OpenAI-Compatible',
     openai_compatible: 'Custom OpenAI-Compatible',
+    manual_handoff: 'Manual AI Handoff',
   };
 
   return list.map((p, idx) => {
     const name = asStr(p.name, `provider_${idx}`);
     const orderIdx = fallbackOrder.indexOf(name);
-    const type = (name === 'custom_openai' ? 'custom_openai' : asStr(p.type ?? name, 'openai_compatible')) as AiProviderType;
+    const type = (
+      name === 'custom_openai' ? 'custom_openai' : asStr(p.type ?? name, 'openai_compatible')
+    ) as AiProviderType;
     return {
       id: asStr(p.id, name),
       name,
       type,
-      label: asStr(p.label, labelMap[name] || name),
+      label: asStr(p.display_name || p.label, labelMap[name] || name),
       enabled: asBool(p.enabled, true),
+      configured: typeof p.configured === 'boolean' ? p.configured : undefined,
       priority: typeof p.priority === 'number' ? p.priority : orderIdx >= 0 ? orderIdx + 1 : idx + 1,
       base_url: asOptStr(p.base_url),
       model: asStr(p.model, ''),
@@ -588,6 +606,19 @@ export function adaptAiProvidersFromApi(raw: unknown): AiProviderConfig[] {
       last_test_latency_ms:
         typeof p.last_test_latency_ms === 'number' ? p.last_test_latency_ms : null,
       last_test_error: asOptStr(p.last_test_error ?? p.last_error),
+      connection_state: asOptStr(p.connection_state),
+      requires_api_key:
+        typeof p.requires_api_key === 'boolean'
+          ? p.requires_api_key
+          : name !== 'chatgpt_oauth' && name !== 'ollama' && name !== 'manual_handoff',
+      requires_approval: asBool(p.requires_approval, false),
+      approval_url: asOptStr(p.approval_url),
+      eligibility_note: asOptStr(p.eligibility_note),
+      has_plan_usage_scope:
+        typeof p.has_plan_usage_scope === 'boolean' ? p.has_plan_usage_scope : null,
+      plan_type: asOptStr(p.plan_type),
+      account_email: asOptStr(p.account_email),
+      capabilities: asArray<string>(p.capabilities),
     };
   });
 }

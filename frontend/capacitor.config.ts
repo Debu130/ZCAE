@@ -10,7 +10,8 @@ const config: CapacitorConfig = {
   },
   android: {
     allowMixedContent: true,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: '#E9EEF5',
+    webContentsDebuggingEnabled: false,
   },
   plugins: {
     StatusBar: {
@@ -18,8 +19,9 @@ const config: CapacitorConfig = {
       backgroundColor: '#FFFFFF',
     },
     SplashScreen: {
-      launchShowDuration: 900,
-      backgroundColor: '#FFFFFF',
+      launchShowDuration: 350,
+      launchFadeOutDuration: 180,
+      backgroundColor: '#E9EEF5',
       showSpinner: false,
     },
   },

@@ -1020,18 +1020,42 @@ export async function handleStandaloneRequest<T>(
   }
 
   if (cleanPath === '/messages/draft' && verb === 'POST') {
-    const p = (body as { lead_id: number; channel?: string; body: string; subject?: string }) || {};
+    const p = (body as { lead_id: number; channel?: string; body?: string; subject?: string }) || {};
     const lead = db.leads.find((l) => l.id === Number(p.lead_id));
     if (!lead) throw new Error('Lead not found');
     const channel = p.channel || (lead.phone ? 'whatsapp_click' : 'gmail');
-    const waUrl = channel.includes('whatsapp') ? buildWaUrl(lead.phone, p.body || '') : null;
+    let draftBody = (p.body || '').trim();
+    if (!draftBody) {
+      if (cfg.standaloneApiKey || cfg.standaloneProvider === 'custom') {
+        try {
+          const prompt = buildSalesPrompt(
+            lead,
+            db.services,
+            `Write a concise, friendly ${channel} outreach message ready to send. Return ONLY the message text.`
+          );
+          const aiRes = await callStandaloneAi(
+            prompt,
+            'You are ZCAE, a concise, professional sales executive.',
+            'draft',
+            lead.id
+          );
+          draftBody = aiRes.text.trim();
+        } catch {
+          // Fall back to deterministic template draft below
+        }
+      }
+      if (!draftBody) {
+        draftBody = `Hi ${lead.contact_name || lead.business_name}, I noticed ${lead.business_name}${lead.city ? ` in ${lead.city}` : ''} and would love to share a quick, practical idea to help grow your inquiries online. Open to a brief chat this week?`;
+      }
+    }
+    const waUrl = channel.includes('whatsapp') ? buildWaUrl(lead.phone, draftBody) : null;
     const msg: StandaloneMessage = {
       id: db.nextId.message++,
       lead_id: lead.id,
       direction: 'outbound',
       channel,
       subject: p.subject || `Idea for ${lead.business_name}`,
-      body: p.body || '',
+      body: draftBody,
       status: 'draft',
       external_url: waUrl,
       created_at: nowIso(),
@@ -1088,18 +1112,283 @@ export async function handleStandaloneRequest<T>(
 
   // AI Hub endpoints
   if (cleanPath === '/ai/providers') {
+    const settingsBag = db.settings as unknown as Record<string, unknown>;
+    const storedOrder = Array.isArray(settingsBag.ai_fallback_order)
+      ? (settingsBag.ai_fallback_order as string[])
+      : [cfg.standaloneProvider === 'custom' ? 'custom_openai' : cfg.standaloneProvider];
+
     if (verb === 'PUT' || verb === 'PATCH') {
-      return { ok: true, mode: 'on-device' } as T;
+      const p = (body as Record<string, unknown>) || {};
+      if (typeof p.preferred_provider === 'string') {
+        settingsBag.preferred_ai_provider = p.preferred_provider.trim().toLowerCase() || null;
+      }
+      if (Array.isArray(p.fallback_order)) {
+        settingsBag.ai_fallback_order = p.fallback_order.map((x) => String(x));
+      }
+      for (const k of [
+        'gemini_model',
+        'groq_model',
+        'openrouter_model',
+        'custom_openai_base_url',
+        'custom_openai_model',
+        'ollama_base_url',
+        'ollama_model',
+      ]) {
+        if (typeof p[k] === 'string') {
+          settingsBag[k] = p[k];
+        }
+      }
+      saveDb(db);
     }
-    return {
-      items: (['gemini', 'groq', 'openrouter', 'custom'] as const).map((id) => ({
-        id,
-        name: STANDALONE_PROVIDER_META[id].label,
-        default_model: STANDALONE_PROVIDER_META[id].defaultModel,
-        configured: id === cfg.standaloneProvider && Boolean(cfg.standaloneApiKey || id === 'custom'),
-        enabled: id === cfg.standaloneProvider,
+
+    const activeOrder = Array.isArray(settingsBag.ai_fallback_order)
+      ? (settingsBag.ai_fallback_order as string[])
+      : storedOrder;
+    const preferredProvider =
+      typeof settingsBag.preferred_ai_provider === 'string' && settingsBag.preferred_ai_provider
+        ? settingsBag.preferred_ai_provider
+        : null;
+    const providerIds = ['gemini', 'groq', 'openrouter', 'custom'] as const;
+    const chatgptEntry = {
+      name: 'chatgpt_oauth',
+      type: 'chatgpt_oauth',
+      display_name: 'ChatGPT (Official Sign in)',
+      label: 'ChatGPT (Official Sign in)',
+      model: 'gpt-5',
+      base_url: 'https://api.openai.com/v1',
+      configured: false,
+      has_api_key: false,
+      requires_api_key: false,
+      enabled: false,
+      priority: 0,
+      connection_state: 'not_connected',
+      requires_approval: false,
+      approval_url: 'https://openai.com/form/sign-in-with-chatgpt-interest/',
+      eligibility_note:
+        'Official OpenAI Sign in with ChatGPT (OAuth 2.0 + PKCE) requires the connected local backend runtime (Mode A) for encrypted token storage. No API key is ever requested.',
+      has_plan_usage_scope: false,
+      plan_type: null,
+      account_email: null,
+      capabilities: ['chat', 'streaming', 'oauth', 'no_api_key'],
+      mode: 'on-device',
+    };
+    const mapped = [
+      chatgptEntry,
+      ...providerIds.map((id, idx) => {
+        const name = id === 'custom' ? 'custom_openai' : id;
+        const modelKey = `${name}_model`;
+        const baseUrlKey = `${name}_base_url`;
+        const orderIdx = activeOrder.indexOf(name);
+        return {
+          name,
+          type: name,
+          display_name: STANDALONE_PROVIDER_META[id].label,
+          label: STANDALONE_PROVIDER_META[id].label,
+          model: String(settingsBag[modelKey] || STANDALONE_PROVIDER_META[id].defaultModel),
+          base_url: String(settingsBag[baseUrlKey] || ''),
+          configured: id === cfg.standaloneProvider && Boolean(cfg.standaloneApiKey || id === 'custom'),
+          has_api_key: id === cfg.standaloneProvider && Boolean(cfg.standaloneApiKey),
+          requires_api_key: true,
+          enabled: orderIdx >= 0,
+          priority: orderIdx >= 0 ? orderIdx + 1 : providerIds.length + idx + 1,
+          capabilities: id === 'custom' ? ['chat', 'openai_compatible'] : ['chat', 'free_tier'],
+          mode: 'on-device',
+        };
+      }),
+      {
+        name: 'manual_handoff',
+        type: 'manual_handoff',
+        display_name: 'Manual AI Handoff (Browser)',
+        label: 'Manual AI Handoff (Browser)',
+        model: 'external-browser',
+        base_url: null,
+        configured: true,
+        has_api_key: false,
+        requires_api_key: false,
+        enabled: true,
+        priority: 99,
+        capabilities: ['manual', 'free', 'no_api_key'],
         mode: 'on-device',
-      })),
+      },
+    ];
+    return {
+      ok: true,
+      mode: 'on-device',
+      fallback_order: activeOrder,
+      preferred_provider: preferredProvider,
+      providers: mapped,
+      items: mapped,
+    } as T;
+  }
+
+  // Honest Mode B responses for Official ChatGPT OAuth (requires Mode A backend vault)
+  if (cleanPath.startsWith('/oauth/chatgpt/')) {
+    const notice =
+      'Official OpenAI Sign in with ChatGPT (OAuth 2.0 + PKCE) requires the connected local backend runtime (Mode A) for encrypted server-side token storage.';
+    const statusPayload = {
+      state: 'not_connected',
+      provider: 'chatgpt',
+      configured: false,
+      mode: 'standalone',
+      account_email: null,
+      plan_type: null,
+      eligible: null,
+      eligibility_note: notice,
+      granted_scopes: [],
+      has_plan_usage_scope: false,
+      expires_at: null,
+      earliest_refresh_at: null,
+      last_verified_at: null,
+      last_error: null,
+      requires_approval: false,
+      approval_url: 'https://openai.com/form/sign-in-with-chatgpt-interest/',
+      callback_url: null,
+      standalone_notice: true,
+    };
+    if (cleanPath === '/oauth/chatgpt/status' || cleanPath === '/oauth/chatgpt/disconnect') {
+      return statusPayload as T;
+    }
+    if (cleanPath === '/oauth/chatgpt/verify') {
+      return { ok: false, models: [], status: statusPayload } as T;
+    }
+    throw new Error(notice);
+  }
+
+  // Mode B In-App AI Conversations (stored locally in standalone DB)
+  if (cleanPath === '/ai/conversations' || cleanPath.startsWith('/ai/conversations/')) {
+    const bag = db as unknown as Record<string, unknown>;
+    if (!Array.isArray(bag.aiConversations)) bag.aiConversations = [];
+    if (!Array.isArray(bag.aiChatMessages)) bag.aiChatMessages = [];
+    const convs = bag.aiConversations as Array<Record<string, unknown>>;
+    const msgs = bag.aiChatMessages as Array<Record<string, unknown>>;
+
+    if (cleanPath === '/ai/conversations' && verb === 'GET') {
+      const sorted = [...convs].sort((a, b) =>
+        String(b.updated_at || '').localeCompare(String(a.updated_at || ''))
+      );
+      return { items: sorted, total: sorted.length } as T;
+    }
+    if (cleanPath === '/ai/conversations' && verb === 'POST') {
+      const p = (body as Record<string, unknown>) || {};
+      const now = nowIso();
+      const conv = {
+        id: `conv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        user_id: 'local-user',
+        title: String(p.title || 'New chat').slice(0, 160),
+        provider: p.provider ? String(p.provider) : null,
+        model: p.model ? String(p.model) : null,
+        system_prompt: p.system_prompt ? String(p.system_prompt) : null,
+        created_at: now,
+        updated_at: now,
+      };
+      convs.unshift(conv);
+      saveDb(db);
+      return conv as T;
+    }
+    const convId = decodeURIComponent(cleanPath.slice('/ai/conversations/'.length));
+    const idx = convs.findIndex((c) => c.id === convId);
+    if (idx < 0) throw new Error('Conversation not found.');
+    if (verb === 'DELETE') {
+      convs.splice(idx, 1);
+      bag.aiChatMessages = msgs.filter((m) => m.conversation_id !== convId);
+      saveDb(db);
+      return { ok: true, deleted: true, id: convId } as T;
+    }
+    const convMsgs = msgs.filter((m) => m.conversation_id === convId);
+    return { ...convs[idx], messages: convMsgs } as T;
+  }
+
+  if (cleanPath === '/ai/chat' && verb === 'POST') {
+    const p = (body as Record<string, unknown>) || {};
+    const provider = String(
+      p.provider ||
+        (db.settings as unknown as Record<string, unknown>).preferred_ai_provider ||
+        (cfg.standaloneProvider === 'custom' ? 'custom_openai' : cfg.standaloneProvider)
+    );
+    const message = String(p.message || '').trim();
+    if (!message) throw new Error('Message is required.');
+
+    if (provider === 'chatgpt_oauth') {
+      throw new Error(
+        'ChatGPT OAuth is not connected in On-Device Mode (Mode B). Switch to Mode A (Connected Backend) in Settings to connect your ChatGPT account officially.'
+      );
+    }
+
+    const bag = db as unknown as Record<string, unknown>;
+    if (!Array.isArray(bag.aiConversations)) bag.aiConversations = [];
+    if (!Array.isArray(bag.aiChatMessages)) bag.aiChatMessages = [];
+    const convs = bag.aiConversations as Array<Record<string, unknown>>;
+    const msgs = bag.aiChatMessages as Array<Record<string, unknown>>;
+    const now = nowIso();
+
+    let conv = p.conversation_id ? convs.find((c) => c.id === String(p.conversation_id)) : undefined;
+    if (!conv) {
+      conv = {
+        id: `conv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        user_id: 'local-user',
+        title: message.slice(0, 60) || 'New chat',
+        provider,
+        model: p.model ? String(p.model) : null,
+        system_prompt: p.system_prompt ? String(p.system_prompt) : null,
+        created_at: now,
+        updated_at: now,
+      };
+      convs.unshift(conv);
+    } else {
+      conv.updated_at = now;
+      conv.provider = provider;
+    }
+
+    const userMsg = {
+      id: `msg_u_${Date.now()}`,
+      conversation_id: conv.id,
+      user_id: 'local-user',
+      role: 'user',
+      content: message,
+      provider,
+      model: p.model ? String(p.model) : null,
+      status: 'completed',
+      created_at: now,
+    };
+    if (!p.retry_message_id) {
+      msgs.push(userMsg);
+    }
+
+    const startMs = Date.now();
+    let replyText = '';
+    if (provider === 'manual_handoff') {
+      const encoded = encodeURIComponent(message.slice(0, 1500));
+      replyText = `Manual handoff prepared. Open your preferred AI in a browser tab with this prompt:\n\n- ChatGPT: https://chatgpt.com/?q=${encoded}\n- Gemini: https://gemini.google.com/app?q=${encoded}`;
+    } else {
+      const aiRes = await callStandaloneAi(
+        message,
+        String(p.system_prompt || 'You are ZCAE, a helpful, concise executive AI assistant.'),
+        'chat'
+      );
+      replyText = aiRes.text;
+    }
+    const latency = Date.now() - startMs;
+    const assistantMsg = {
+      id: `msg_a_${Date.now()}`,
+      conversation_id: conv.id,
+      user_id: 'local-user',
+      role: 'assistant',
+      content: replyText,
+      provider,
+      model: p.model ? String(p.model) : cfg.standaloneModel,
+      status: 'completed',
+      latency_ms: latency,
+      created_at: nowIso(),
+    };
+    msgs.push(assistantMsg);
+    saveDb(db);
+    return {
+      conversation: conv,
+      user_message: userMsg,
+      assistant_message: assistantMsg,
+      provider,
+      model: String(assistantMsg.model || ''),
+      latency_ms: latency,
     } as T;
   }
 
@@ -1108,9 +1397,16 @@ export async function handleStandaloneRequest<T>(
   }
 
   if (cleanPath === '/ai/manual-handoff/import' && verb === 'POST') {
-    const p = (body as { lead_id?: number; response?: string; text?: string; target?: string }) || {};
+    const p =
+      (body as {
+        lead_id?: number | string;
+        raw_response?: string;
+        response?: string;
+        text?: string;
+        target?: string;
+      }) || {};
     const leadId = p.lead_id ? Number(p.lead_id) : null;
-    const text = (p.response || p.text || '').trim();
+    const text = (p.raw_response || p.response || p.text || '').trim();
     if (!leadId || !text) throw new Error('Lead and pasted AI response are required.');
     const lead = db.leads.find((l) => l.id === leadId);
     if (!lead) throw new Error('Lead not found');
@@ -1138,18 +1434,27 @@ export async function handleStandaloneRequest<T>(
     return { ok: true, lead, approval: ap } as T;
   }
 
-  if (cleanPath === '/ai/handoff' && verb === 'POST') {
-    const p = (body as { lead_id?: number; goal?: string; prompt?: string }) || {};
+  if ((cleanPath === '/ai/handoff' || cleanPath === '/ai/manual-handoff/build') && verb === 'POST') {
+    const p = (body as { lead_id?: number | string; goal?: string; prompt?: string; task_type?: string }) || {};
     const lead = p.lead_id ? db.leads.find((l) => l.id === Number(p.lead_id)) : undefined;
+    const taskType = p.task_type || 'strategy';
+    const defaultGoal =
+      taskType === 'reply'
+        ? 'Write a helpful reply addressing any objections and proposing next steps.'
+        : taskType === 'initial_outreach'
+          ? 'Write a concise, personalized initial outreach message.'
+          : 'Write a persuasive sales strategy and outreach pitch.';
     const prompt =
       p.prompt ||
       (lead
-        ? buildSalesPrompt(lead, db.services, p.goal || 'Write a persuasive, helpful sales reply and propose next steps.')
+        ? buildSalesPrompt(lead, db.services, p.goal || defaultGoal)
         : 'You are ZCAE, a professional AI sales executive. Help me craft a concise outreach message.');
     return {
       prompt,
       chatgpt_url: 'https://chatgpt.com/',
       gemini_url: 'https://gemini.google.com/app',
+      lead_id: lead ? String(lead.id) : null,
+      task_type: taskType,
     } as T;
   }
 

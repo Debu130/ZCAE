@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { RateWarningBanner } from '../components/dashboard/RateWarningBanner';
 import { AiBrainSwitch } from '../components/dashboard/AiBrainSwitch';
+import { AiProviderSearch } from '../components/dashboard/AiProviderSearch';
 import { OutreachControlBar } from '../components/dashboard/OutreachControlBar';
 import { KpiCard } from '../components/dashboard/KpiCard';
 import { ConversionCharts } from '../components/dashboard/ConversionCharts';
@@ -20,6 +21,7 @@ import { Tabs } from '../components/ui/Tabs';
 import { Skeleton } from '../components/ui/Skeleton';
 import { Button } from '../components/ui/Button';
 import { useToast } from '../hooks/useToast';
+import { useAuth } from '../hooks/useAuth';
 import { useAppConfig } from '../hooks/useAppConfig';
 import { usePolling } from '../hooks/usePolling';
 import { api } from '../lib/apiClient';
@@ -54,6 +56,7 @@ const EMPTY_OVERVIEW: AnalyticsOverview = {
 
 export function DashboardPage() {
   const { toast } = useToast();
+  const { apiOffline } = useAuth();
   const [overview, setOverview] = useState<AnalyticsOverview>(EMPTY_OVERVIEW);
   const [byService, setByService] = useState<ConversionRow[]>([]);
   const [byStrategy, setByStrategy] = useState<ConversionRow[]>([]);
@@ -172,10 +175,12 @@ export function DashboardPage() {
 
   const activeRows = mode === 'service' ? byService : byStrategy;
   const kpis = overview.kpis;
+  const isStandalone = config.operatingMode === 'standalone';
 
   return (
     <div className="space-y-4 sm:space-y-5">
       <AiBrainSwitch />
+      <AiProviderSearch apiOffline={!isStandalone && apiOffline} />
       <RateWarningBanner warning={overview.rate_warning} />
 
       <OutreachControlBar
@@ -200,7 +205,7 @@ export function DashboardPage() {
           <KpiCard
             label="Total Leads"
             value={kpis.total_leads.toLocaleString()}
-            sublabel="In SQLite CRM"
+            sublabel={isStandalone ? 'On-Device CRM' : 'In SQLite CRM'}
             icon={<Users className="h-4 w-4" />}
             accent="slate"
             to="/leads"
@@ -272,6 +277,7 @@ export function DashboardPage() {
                 size="sm"
                 onClick={() => void loadData(false)}
                 title="Refresh metrics"
+                aria-label="Refresh metrics"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
               </Button>

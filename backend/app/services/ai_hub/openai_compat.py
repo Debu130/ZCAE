@@ -6,6 +6,7 @@ import time
 
 import httpx
 
+from app.security.ssrf import SSRFError, validate_ai_base_url
 from app.services.ai_hub.base import (
     AIProviderError,
     AIRequest,
@@ -41,7 +42,19 @@ class OpenAICompatProvider:
         if not self.is_configured():
             raise AIProviderError(f"Provider '{self.name}' is not fully configured.", provider=self.name)
 
-        url = f"{self.base_url}/chat/completions"
+        try:
+            safe_base = validate_ai_base_url(
+                self.base_url,
+                allow_loopback=True,
+                resolve_dns=(self._transport is None),
+            )
+        except SSRFError as exc:
+            raise AIProviderError(
+                f"{self.name} base URL blocked by SSRF policy: {exc}",
+                provider=self.name,
+            ) from exc
+
+        url = f"{safe_base}/chat/completions"
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",

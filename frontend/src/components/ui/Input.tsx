@@ -39,9 +39,18 @@ interface SwitchProps {
   label?: string;
   description?: string;
   id?: string;
+  'aria-label'?: string;
 }
 
-export function Switch({ checked, onChange, disabled, label, description, id }: SwitchProps) {
+export function Switch({
+  checked,
+  onChange,
+  disabled,
+  label,
+  description,
+  id,
+  'aria-label': ariaLabel,
+}: SwitchProps) {
   return (
     <div className="flex items-center justify-between gap-3">
       {(label || description) && (
@@ -61,6 +70,7 @@ export function Switch({ checked, onChange, disabled, label, description, id }: 
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={ariaLabel || label}
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(

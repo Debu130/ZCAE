@@ -367,13 +367,15 @@ class AutonomyEngine:
         )
 
         # Record analytics reply event.
-        strategy_tag = lead.get("strategy_tag")
-        service_id = lead.get("matched_service_id")
-        if deal_id:
-            deal = await self.repos.deals.get(deal_id)
-            if deal:
-                strategy_tag = strategy_tag or deal.get("strategy_tag")
-                service_id = service_id or deal.get("service_id")
+        strategy_tag = None
+        service_id = None
+        deal = await self.repos.deals.get(deal_id) if deal_id else None
+        if not deal:
+            lead_deals, _ = await self.repos.deals.list(lead_id=lead["id"], limit=1)
+            deal = lead_deals[0] if lead_deals else None
+        if deal:
+            strategy_tag = deal.get("strategy_tag")
+            service_id = deal.get("service_id")
 
         await self.repos.analytics.record_event(
             {
@@ -382,7 +384,7 @@ class AutonomyEngine:
                 "service_id": service_id,
                 "strategy_tag": strategy_tag,
                 "lead_id": lead["id"],
-                "deal_id": deal_id,
+                "deal_id": deal_id or (deal.get("id") if deal else None),
             }
         )
 
@@ -415,8 +417,8 @@ class AutonomyEngine:
                 "routing": {"mode": "block_dnc", "reason": reason},
             }
 
-        # Advance lead status if currently new/contacted.
-        if lead.get("status") in ("new", "enriched", "strategy_ready", "contacted"):
+        # Advance lead status if currently new/enriched/strategized/contacted.
+        if lead.get("status") in ("new", "enriched", "strategized", "contacted"):
             await self.repos.leads.update(lead["id"], {"status": "replied"})
 
         # Resolve service for Sales Brain reply drafting.

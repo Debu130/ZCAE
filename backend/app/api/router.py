@@ -10,12 +10,14 @@ from app.api.routes import (
     approvals,
     auth,
     channels,
+    chat,
     deals,
     events,
     health,
     jobs,
     leads,
     messages,
+    oauth_chatgpt,
     services,
     settings,
 )
@@ -30,6 +32,8 @@ api_router.include_router(leads.router)
 api_router.include_router(jobs.router)
 api_router.include_router(deals.router)
 api_router.include_router(ai.router)
+api_router.include_router(chat.router)
+api_router.include_router(oauth_chatgpt.router)
 api_router.include_router(messages.router)
 api_router.include_router(approvals.router)
 api_router.include_router(channels.router)

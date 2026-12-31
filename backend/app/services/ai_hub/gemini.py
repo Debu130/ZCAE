@@ -59,7 +59,11 @@ class GeminiProvider:
                 timeout=httpx.Timeout(self._timeout, connect=5.0),
                 transport=self._transport,
             ) as client:
-                resp = await client.post(url, params={"key": self.api_key}, json=payload)
+                resp = await client.post(
+                    url,
+                    headers={"x-goog-api-key": self.api_key},
+                    json=payload,
+                )
         except httpx.HTTPError as exc:
             raise AIProviderError(f"Gemini request error: {exc}", provider=self.name) from exc
 
