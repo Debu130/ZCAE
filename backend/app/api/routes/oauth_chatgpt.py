@@ -92,6 +92,7 @@ async def process_oauth_callback(
     oauth_service: OpenAIOAuthService,
     code: str | None = None,
     state: str | None = None,
+    client_id: str | None = None,
     error: str | None = None,
     error_description: str | None = None,
     response_format: str | None = None,
@@ -131,6 +132,7 @@ async def process_oauth_callback(
             error=error,
             error_description=error_description,
             expected_user_id=expected_user_id,
+            callback_client_id=client_id,
         )
     except OpenAIOAuthError as exc:
         if wants_html:
@@ -160,6 +162,7 @@ async def chatgpt_oauth_callback(
     request: Request,
     code: str | None = Query(default=None),
     state: str | None = Query(default=None),
+    client_id: str | None = Query(default=None),
     error: str | None = Query(default=None),
     error_description: str | None = Query(default=None),
     format: str | None = Query(default=None),
@@ -171,6 +174,7 @@ async def chatgpt_oauth_callback(
         oauth_service=oauth_service,
         code=code,
         state=state,
+        client_id=client_id,
         error=error,
         error_description=error_description,
         response_format=format,

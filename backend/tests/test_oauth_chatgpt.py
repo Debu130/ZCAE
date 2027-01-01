@@ -776,3 +776,95 @@ async def test_double_consume_pending_state_fails_second_attempt(tmp_path: Path)
         consumed = [r for r in (r1, r2) if r is not None]
         assert len(consumed) == 1
 
+
+
+@pytest.mark.asyncio
+async def test_dynamic_agent_client_name_hint_and_issued_client_id_reauth(tmp_path: Path) -> None:
+    """Verify official SIWC spec:
+    1. First-time registration sends client_id=dynamic_agent_client, ext_agent_host_id, agent_name_hint=ZCAE.
+    2. Callback accepts OpenAI-issued client_id query param and exchanges token using THAT issued ID (not dynamic_agent_client).
+    3. Reauthorization omits agent_name_hint, reuses issued client_id, and attaches login_hint/id_token_hint.
+    """
+    captured_token_forms: list[dict[str, str]] = []
+    nonce_holder = {"nonce": ""}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/.well-known/openid-configuration":
+            return httpx.Response(
+                200,
+                json={
+                    "issuer": "https://auth.openai.com",
+                    "authorization_endpoint": "https://auth.openai.com/api/accounts/authorize",
+                    "token_endpoint": "https://auth.openai.com/oauth/token",
+                    "revocation_endpoint": "https://auth.openai.com/oauth/revoke",
+                },
+            )
+        if request.url.path == "/oauth/token":
+            parsed = {k: v[0] for k, v in parse_qs(request.content.decode("utf-8")).items()}
+            captured_token_forms.append(parsed)
+            id_tok = _make_jwt(
+                {
+                    "sub": "user_spec_1",
+                    "email": "pro@zcae.test",
+                    "nonce": nonce_holder["nonce"],
+                    "https://api.openai.com/auth": {"chatgpt_plan_type": "pro"},
+                }
+            )
+            access_tok = _make_jwt(
+                {
+                    "sub": "user_spec_1",
+                    "scope": f"openid profile email offline_access resource.invoke {PLAN_USAGE_SCOPE}",
+                }
+            )
+            return httpx.Response(
+                200,
+                json={
+                    "access_token": access_tok,
+                    "refresh_token": "rt_spec_1",
+                    "id_token": id_tok,
+                    "expires_in": 3600,
+                    "scope": f"openid profile email offline_access resource.invoke {PLAN_USAGE_SCOPE}",
+                },
+            )
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "gpt-5"}]})
+        return httpx.Response(404, json={"error": "not found"})
+
+    settings = _make_settings(tmp_path)
+    app = create_app(settings)
+    async with app.router.lifespan_context(app):
+        app.state.openai_oauth_service._transport = httpx.MockTransport(handler)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://127.0.0.1:8000",
+        ) as client:
+            # 1) First-time registration
+            start1 = await client.post("/api/oauth/chatgpt/start", json={})
+            assert start1.status_code == 200
+            qs1 = parse_qs(urlsplit(start1.json()["authorization_url"]).query)
+            assert qs1["client_id"] == ["dynamic_agent_client"]
+            assert qs1["agent_name_hint"] == ["ZCAE"]
+            assert "ext_agent_host_id" in qs1 and qs1["ext_agent_host_id"][0]
+            assert qs1["code_challenge_method"] == ["S256"]
+
+            nonce_holder["nonce"] = qs1["nonce"][0]
+            state1 = qs1["state"][0]
+
+            # 2) Callback carries OpenAI-issued client_id query param
+            cb1 = await client.get(
+                f"/auth/callback?code=code_spec_1&state={state1}&client_id=issued_zcae_client_99&format=json"
+            )
+            assert cb1.status_code == 200, cb1.text
+            assert cb1.json()["state"] == "connected"
+            # Token exchange MUST use issued client_id, NOT dynamic_agent_client
+            assert captured_token_forms[0]["client_id"] == "issued_zcae_client_99"
+
+            # 3) Reauthorization omits agent_name_hint and reuses issued client_id + hints
+            start2 = await client.post("/api/oauth/chatgpt/start", json={})
+            assert start2.status_code == 200
+            qs2 = parse_qs(urlsplit(start2.json()["authorization_url"]).query)
+            assert qs2["client_id"] == ["issued_zcae_client_99"]
+            assert "agent_name_hint" not in qs2
+            assert qs2["ext_agent_host_id"] == qs1["ext_agent_host_id"]
+            assert qs2.get("login_hint") == ["pro@zcae.test"]
+            assert "id_token_hint" in qs2 and qs2["id_token_hint"][0]

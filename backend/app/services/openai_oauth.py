@@ -527,6 +527,16 @@ class OpenAIOAuthService:
         }
         if ext_agent_host_id:
             params["ext_agent_host_id"] = ext_agent_host_id
+        if self.mode == "open_source_local":
+            if client_id == DYNAMIC_CLIENT_ID:
+                params["agent_name_hint"] = "ZCAE"
+            else:
+                # Reauthorization: omit agent_name_hint and attach retained hints per OpenAI SIWC spec
+                retained_id_token = await self._load_token(id_token_vault_key(user_id))
+                if retained_id_token:
+                    params["id_token_hint"] = retained_id_token
+                if existing and existing.get("account_email"):
+                    params["login_hint"] = str(existing["account_email"])
 
         authorization_url = f"{discovery['authorization_endpoint']}?{urlencode(params)}"
 
@@ -561,6 +571,7 @@ class OpenAIOAuthService:
         error: str | None = None,
         error_description: str | None = None,
         expected_user_id: str | None = None,
+        callback_client_id: str | None = None,
     ) -> dict[str, Any]:
         """Validate CSRF state, exchange authorization code with PKCE verifier, and verify scopes."""
         if not state or not state.strip():
@@ -628,12 +639,17 @@ class OpenAIOAuthService:
                 status_code=500,
             ) from exc
 
+        exchange_client_id = (
+            callback_client_id.strip()
+            if callback_client_id and callback_client_id.strip()
+            else str(pending["client_id"])
+        )
         discovery = await self.discover_metadata()
         form_data = {
             "grant_type": "authorization_code",
             "code": code.strip(),
             "redirect_uri": pending["redirect_uri"],
-            "client_id": pending["client_id"],
+            "client_id": exchange_client_id,
             "code_verifier": code_verifier,
         }
 
@@ -720,7 +736,7 @@ class OpenAIOAuthService:
                 status_code=502,
             )
 
-        issued_client_id = str(token_data.get("client_id") or pending["client_id"]).strip()
+        issued_client_id = str(token_data.get("client_id") or exchange_client_id).strip()
         granted_scopes = _extract_scopes(token_data.get("scope"))
         has_plan_usage = PLAN_USAGE_SCOPE in granted_scopes
 
