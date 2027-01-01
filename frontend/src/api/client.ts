@@ -105,29 +105,35 @@ export async function registerAccount(payload: RegisterPayload): Promise<AuthSes
 // ChatGPT Official OAuth (SIWC)
 // ---------------------------------------------------------------------------
 
+function shouldUseNativeChatGpt(): boolean {
+  if (!hasNativeChatGpt()) return false;
+  const cfg = getAppConfig();
+  return cfg.operatingMode === 'standalone' || !cfg.backendUrl.trim();
+}
+
 export async function getChatGptOAuthStatus(): Promise<ChatGptOAuthStatus> {
+  if (shouldUseNativeChatGpt()) {
+    return nativeChatGptGetStatus();
+  }
   if (getAppConfig().operatingMode === 'standalone') {
-    if (hasNativeChatGpt()) {
-      return nativeChatGptGetStatus();
-    }
     return getStandaloneChatGptStatus();
   }
   return api.get<ChatGptOAuthStatus>('/oauth/chatgpt/status');
 }
 
 export async function startChatGptOAuth(redirectUri?: string): Promise<ChatGptOAuthStartResponse> {
+  if (shouldUseNativeChatGpt()) {
+    const res = await nativeChatGptStartAuth();
+    return {
+      state: res.state,
+      status: res.state,
+      authorization_url: res.authorization_url || '',
+      callback_url: res.callback_url || '',
+      oauth_state: '',
+      mode: 'native_android_siwc',
+    };
+  }
   if (getAppConfig().operatingMode === 'standalone') {
-    if (hasNativeChatGpt()) {
-      const res = await nativeChatGptStartAuth();
-      return {
-        state: res.state,
-        status: res.state,
-        authorization_url: res.authorization_url || '',
-        callback_url: res.callback_url || '',
-        oauth_state: '',
-        mode: 'native_android_siwc',
-      };
-    }
     throw new ApiClientError(STANDALONE_CHATGPT_NOTICE, 400, 'STANDALONE_UNSUPPORTED', false);
   }
   const body = redirectUri ? { redirect_uri: redirectUri } : {};
@@ -135,10 +141,10 @@ export async function startChatGptOAuth(redirectUri?: string): Promise<ChatGptOA
 }
 
 export async function verifyChatGptOAuth(): Promise<ChatGptOAuthVerifyResponse> {
+  if (shouldUseNativeChatGpt()) {
+    return nativeChatGptVerify();
+  }
   if (getAppConfig().operatingMode === 'standalone') {
-    if (hasNativeChatGpt()) {
-      return nativeChatGptVerify();
-    }
     return {
       ok: false,
       models: [],
@@ -149,10 +155,10 @@ export async function verifyChatGptOAuth(): Promise<ChatGptOAuthVerifyResponse> 
 }
 
 export async function refreshChatGptOAuth(force = false): Promise<ChatGptOAuthStatus> {
+  if (shouldUseNativeChatGpt()) {
+    return nativeChatGptRefresh();
+  }
   if (getAppConfig().operatingMode === 'standalone') {
-    if (hasNativeChatGpt()) {
-      return nativeChatGptRefresh();
-    }
     throw new ApiClientError(STANDALONE_CHATGPT_NOTICE, 400, 'STANDALONE_UNSUPPORTED', false);
   }
   return api.post<ChatGptOAuthStatus>(
@@ -162,10 +168,10 @@ export async function refreshChatGptOAuth(force = false): Promise<ChatGptOAuthSt
 }
 
 export async function disconnectChatGptOAuth(): Promise<ChatGptOAuthStatus> {
+  if (shouldUseNativeChatGpt()) {
+    return nativeChatGptDisconnect();
+  }
   if (getAppConfig().operatingMode === 'standalone') {
-    if (hasNativeChatGpt()) {
-      return nativeChatGptDisconnect();
-    }
     return getStandaloneChatGptStatus();
   }
   return api.post<ChatGptOAuthStatus>('/oauth/chatgpt/disconnect', {});
@@ -186,7 +192,7 @@ export async function getAiProviders(): Promise<AiProvidersResponse> {
       ? raw.preferred_provider
       : null;
 
-  if (getAppConfig().operatingMode === 'standalone' && hasNativeChatGpt()) {
+  if (shouldUseNativeChatGpt()) {
     try {
       const nativeStatus = await nativeChatGptGetStatus();
       const connected = nativeStatus.state === 'connected' && Boolean(nativeStatus.has_plan_usage_scope);
@@ -268,8 +274,8 @@ export async function streamChatMessage(
   onEvent: (event: ChatStreamEvent) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  if (getAppConfig().operatingMode === 'standalone') {
-    if (payload.provider === 'chatgpt_oauth' && hasNativeChatGpt()) {
+  if (getAppConfig().operatingMode === 'standalone' || shouldUseNativeChatGpt()) {
+    if (payload.provider === 'chatgpt_oauth' && shouldUseNativeChatGpt()) {
       const convId = payload.conversation_id || `conv_${Date.now()}`;
       const userMsgId = `msg_u_${Date.now()}`;
       const assistantMsgId = `msg_a_${Date.now()}`;

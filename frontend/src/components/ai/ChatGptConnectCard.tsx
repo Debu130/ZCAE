@@ -22,7 +22,11 @@ import {
 import { useAppConfig } from '../../hooks/useAppConfig';
 import { useToast } from '../../hooks/useToast';
 import { openExternalUrl } from '../../lib/native';
-import { hasNativeChatGpt, onNativeChatGptStateChange } from '../../lib/nativeChatGpt';
+import {
+  hasNativeChatGpt,
+  nativeChatGptCancelAuth,
+  onNativeChatGptStateChange,
+} from '../../lib/nativeChatGpt';
 import { cn } from '../../lib/cn';
 import type { ChatGptOAuthState, ChatGptOAuthStatus } from '../../types/api';
 
@@ -475,7 +479,9 @@ export function ChatGptConnectCard({
       {effectiveState === 'authorization_required' && (
         <div className="mt-3 rounded-xl border border-amber-200 bg-white/90 p-3 text-xs text-[#1F1F1F] space-y-2">
           <p className="text-[#5F6368]">
-            Sign in on OpenAI’s official page. After consenting, OpenAI redirects to your local callback:
+            {status?.callback_url
+              ? 'Sign in on OpenAI’s official page. After consenting, OpenAI redirects to your local callback:'
+              : 'Complete sign-in in Chrome Custom Tabs, then return to ZCAE. If you closed the tab, tap Restart Sign-In below.'}
           </p>
           {status?.callback_url && (
             <code className="block rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 font-mono text-[11px] text-slate-700 break-all">
@@ -500,6 +506,21 @@ export function ChatGptConnectCard({
             >
               <RefreshCw className="h-3.5 w-3.5" />
               I’ve Signed In — Check Status
+            </button>
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => {
+                if (nativeSiwc) {
+                  void nativeChatGptCancelAuth().then(() => void handleConnect());
+                } else {
+                  void handleConnect();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors disabled:opacity-50"
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              Restart Sign-In
             </button>
           </div>
         </div>

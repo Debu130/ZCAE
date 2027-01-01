@@ -293,15 +293,41 @@ export function AiProviderSearch({ apiOffline = false }: AiProviderSearchProps) 
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#E0E2EC] p-5 text-center text-xs text-[#5F6368]">
-          No providers match “<strong>{query}</strong>”.{' '}
-          <button
-            type="button"
-            onClick={() => setQuery('')}
-            className="font-semibold text-gblue hover:underline"
-          >
-            Clear filter
-          </button>
+        <div className="rounded-2xl border border-dashed border-[#E0E2EC] p-5 text-center text-xs text-[#5F6368] space-y-2">
+          {query.trim() ? (
+            <>
+              <p>
+                No providers match “<strong>{query}</strong>”.{' '}
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="font-semibold text-gblue hover:underline"
+                >
+                  Clear filter
+                </button>
+              </p>
+            </>
+          ) : (
+            <>
+              <p>No AI providers loaded. Check your connection mode or tap Retry.</p>
+              <div className="flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void load()}
+                  className="font-semibold text-gblue hover:underline"
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/settings')}
+                  className="font-semibold text-[#5F6368] hover:text-[#1F1F1F]"
+                >
+                  Open Settings
+                </button>
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">

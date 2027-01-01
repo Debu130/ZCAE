@@ -65,13 +65,23 @@ export function getAppConfig(): ZcaeAppConfig {
       return cachedConfig;
     }
     const parsed = JSON.parse(raw) as Partial<ZcaeAppConfig>;
+    const backendUrl =
+      typeof parsed.backendUrl === 'string' ? parsed.backendUrl : fallback.backendUrl;
+    const rawMode =
+      parsed.operatingMode === 'connected' || parsed.operatingMode === 'standalone'
+        ? parsed.operatingMode
+        : fallback.operatingMode;
+    // On native Android, Mode A without a configured backendUrl can never reach a server;
+    // automatically use On-Device mode so upgrades never get stuck on dead /api calls.
+    const safeMode: AppOperatingMode =
+      isNativePlatform() && rawMode === 'connected' && !backendUrl.trim()
+        ? 'standalone'
+        : rawMode;
     cachedConfig = {
       ...fallback,
       ...parsed,
-      operatingMode:
-        parsed.operatingMode === 'connected' || parsed.operatingMode === 'standalone'
-          ? parsed.operatingMode
-          : fallback.operatingMode,
+      backendUrl,
+      operatingMode: safeMode,
       aiBrainMode:
         parsed.aiBrainMode === 'auto' || parsed.aiBrainMode === 'manual'
           ? parsed.aiBrainMode

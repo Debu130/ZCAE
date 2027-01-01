@@ -74,6 +74,10 @@ export async function nativeChatGptDisconnect(accountKey?: string): Promise<Nati
   return ChatGptNative.disconnect(accountKey ? { accountKey } : {});
 }
 
+export async function nativeChatGptCancelAuth(): Promise<NativeChatGptStatus> {
+  return ChatGptNative.cancelAuthorization();
+}
+
 export async function nativeChatGptSwitchAccount(accountKey: string): Promise<NativeChatGptStatus> {
   return ChatGptNative.switchAccount({ accountKey });
 }

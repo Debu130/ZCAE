@@ -4,10 +4,10 @@
   <img src="frontend/public/brand/zcae-logo.png" alt="ZCAE logo" width="84" />
 </p>
 
-## Download ZCAE (Android APK — v1.7.0)
+## Download ZCAE (Android APK — v1.7.1)
 
-- **Direct Download (Public):** **[Download `ZCAE.apk` (v1.7.0, 5.9 MB)](https://github.com/Debu130/ZCAE/raw/main/releases/ZCAE.apk)**
-- **SHA-256:** `5c1bc66cefc693c370548db7269445b4e9b727d920ab56ec3e4f1352779ae613`
+- **Direct Download (Public):** **[Download `ZCAE.apk` (v1.7.1, 5.9 MB)](https://github.com/Debu130/ZCAE/raw/main/releases/ZCAE.apk)**
+- **SHA-256:** `ef710250bc822e8caa3bcd8db8a780aa2b3f2fb13a472942cb2320bbf06684e9`
 - Transfer to any Android device, tap to install (*allow Install unknown apps* if prompted), and open **ZCAE**.
 - **Starts ready on-device (Mode B):** Upload PDFs, toggle **Auto AI** ↔ **Manual AI (1-click ChatGPT / Gemini handoff)** right on the Home screen, connect your **ChatGPT Plus/Pro** account natively inside the APK, and open native WhatsApp/Gmail/DM drafts with zero server setup.
 - **Optional Mode A (Connected Backend):** Tap **On-Device** in the top bar anytime to connect your local Wi-Fi or tunnel FastAPI backend for OCR, Ollama, Gmail IMAP auto-polling, and optional Baileys sidecar.
