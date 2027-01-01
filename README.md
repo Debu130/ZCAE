@@ -4,24 +4,27 @@
   <img src="frontend/public/brand/zcae-logo.png" alt="ZCAE logo" width="84" />
 </p>
 
-## Download ZCAE (Android APK)
+## Download ZCAE (Android APK — v1.7.0)
 
-- **Direct Download (Public):** **[Download `ZCAE.apk`](https://github.com/Debu130/ZCAE/raw/main/releases/ZCAE.apk)**
+- **Direct Download (Public):** **[Download `ZCAE.apk` (v1.7.0, 5.9 MB)](https://github.com/Debu130/ZCAE/raw/main/releases/ZCAE.apk)**
+- **SHA-256:** `5c1bc66cefc693c370548db7269445b4e9b727d920ab56ec3e4f1352779ae613`
 - Transfer to any Android device, tap to install (*allow Install unknown apps* if prompted), and open **ZCAE**.
-- **Starts ready on-device (Mode B):** Upload PDFs, toggle **Auto AI (free Gemini / Groq / OpenRouter API key)** ↔ **Manual AI (1-click ChatGPT / Gemini handoff)** right on the Home screen, and open native WhatsApp/Gmail/DM drafts with zero server setup.
+- **Starts ready on-device (Mode B):** Upload PDFs, toggle **Auto AI** ↔ **Manual AI (1-click ChatGPT / Gemini handoff)** right on the Home screen, connect your **ChatGPT Plus/Pro** account natively inside the APK, and open native WhatsApp/Gmail/DM drafts with zero server setup.
 - **Optional Mode A (Connected Backend):** Tap **On-Device** in the top bar anytime to connect your local Wi-Fi or tunnel FastAPI backend for OCR, Ollama, Gmail IMAP auto-polling, and optional Baileys sidecar.
 
 ### How to Log In & Use ChatGPT
 
-1. **Official Sign in with ChatGPT (No API key — Mode A on PC/Laptop):**
-   - Run `./start.sh` on your computer (starts FastAPI with the required loopback callback `http://127.0.0.1:8000/auth/callback` and Fernet-encrypted token vault).
-   - Open `http://127.0.0.1:5173` on that computer → **AI Chat** or **Home → Connect ChatGPT**.
-   - Sign in on OpenAI's official `auth.openai.com` page using an eligible **ChatGPT Go, Plus, Pro, or Business** account *(Free tier is ineligible per OpenAI's Sign in with ChatGPT policy)*.
-   - You will be redirected back to `/auth/callback` and your status will turn **Connected** — chat right inside ZCAE with no OpenAI API key.
-2. **Android Phone Only (Mode B — No PC/Laptop running):**
-   - OpenAI's official `open_source_local` OAuth requires a loopback callback server (`http://127.0.0.1:8000/auth/callback`), and consumer `chatgpt.com` login scraping/cookies are blocked & unsupported.
-   - To use AI automatically inside **ZCAE.apk** right on your phone, paste a **free API key** from **Google AI Studio (Gemini)**, **Groq**, or **OpenRouter** in **Settings**.
-   - Or flip the **Manual AI** pill on **Home** for 1-tap copy & open in **ChatGPT / Gemini** with zero API keys.
+1. **Android APK — Native Sign in with ChatGPT (No PC or API key needed in v1.7.0):**
+   - Open **ZCAE** → **AI Chat** or **Home → Connect ChatGPT**.
+   - ZCAE opens OpenAI's official `auth.openai.com` page in **Chrome Custom Tabs** (never an embedded WebView, never asks for your password or API key).
+   - Sign in with an eligible **ChatGPT Plus or Pro** account and allow **Use your ChatGPT plan** (`chatgpt.tokens.use.direct`). *(Free accounts are ineligible per OpenAI's policy; ZCAE never falls back to paid API billing.)*
+   - ZCAE receives the callback on its on-device `127.0.0.1:1455` loopback listener (with ephemeral port fallback), repeats `resource=https://api.openai.com/v1` on token exchange & refresh, validates the RS256 OIDC ID token, encrypts tokens in **Android Keystore (AES-256-GCM)**, and routes chats directly to OpenAI's Responses API (`store: false`) with your CRM context.
+2. **PC / Laptop (Mode A — Local Backend):**
+   - Run `./start.sh` on your computer (starts FastAPI with `http://127.0.0.1:8000/auth/callback` and Fernet-encrypted token vault).
+   - Open `http://127.0.0.1:5173` → **AI Chat** or **Home → Connect ChatGPT**.
+3. **Free Alternatives (Zero subscription required):**
+   - Paste a **free API key** from **Google AI Studio (Gemini)**, **Groq**, or **OpenRouter** in **Settings**.
+   - Or flip the **Manual AI** pill on **Home** for 1-tap copy & open in **ChatGPT / Gemini**.
 
 ---
 
