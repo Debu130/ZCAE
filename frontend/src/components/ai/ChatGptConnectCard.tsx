@@ -22,6 +22,7 @@ import {
 import { useAppConfig } from '../../hooks/useAppConfig';
 import { useToast } from '../../hooks/useToast';
 import { openExternalUrl } from '../../lib/native';
+import { hasNativeChatGpt, onNativeChatGptStateChange } from '../../lib/nativeChatGpt';
 import { cn } from '../../lib/cn';
 import type { ChatGptOAuthState, ChatGptOAuthStatus } from '../../types/api';
 
@@ -136,7 +137,8 @@ export function ChatGptConnectCard({
 }: ChatGptConnectCardProps) {
   const { config } = useAppConfig();
   const { toast } = useToast();
-  const isStandalone = config.operatingMode === 'standalone';
+  const nativeSiwc = hasNativeChatGpt();
+  const isStandalone = config.operatingMode === 'standalone' && !nativeSiwc;
 
   const [status, setStatus] = useState<ChatGptOAuthStatus | null>(null);
   const [authUrl, setAuthUrl] = useState<string | null>(null);
@@ -175,6 +177,29 @@ export function ChatGptConnectCard({
   useEffect(() => {
     void loadStatus(false, false);
   }, [loadStatus, config.operatingMode]);
+
+  useEffect(() => {
+    if (!nativeSiwc) return;
+    let active = true;
+    let removeFn: (() => Promise<void>) | null = null;
+    void onNativeChatGptStateChange((next) => {
+      if (!active) return;
+      setStatus(next);
+      onStatusChangeRef.current?.(next);
+    }).then((handle) => {
+      if (handle) {
+        if (!active) {
+          void handle.remove();
+        } else {
+          removeFn = () => handle.remove();
+        }
+      }
+    });
+    return () => {
+      active = false;
+      if (removeFn) void removeFn();
+    };
+  }, [nativeSiwc]);
 
   // Handle OAuth callback query params cleanly without full page reloads
   useEffect(() => {
@@ -231,9 +256,13 @@ export function ChatGptConnectCard({
           : prev
       );
       if (started.authorization_url) {
-        await openExternalUrl(started.authorization_url);
+        if (!nativeSiwc) {
+          await openExternalUrl(started.authorization_url);
+        }
         toast('Opened OpenAI authorization page', {
-          description: 'Complete sign-in and approve permissions, then click Check Status.',
+          description: nativeSiwc
+            ? 'Complete sign-in in Chrome Custom Tabs — ZCAE will update automatically.'
+            : 'Complete sign-in and approve permissions, then click Check Status.',
           variant: 'info',
         });
       }

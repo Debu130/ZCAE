@@ -1,6 +1,16 @@
 import { api, ApiClientError, getStoredBearerToken } from '../lib/apiClient';
 import { getAppConfig, resolveApiBaseUrl } from '../lib/appConfig';
 import { adaptAiProvidersFromApi, adaptAuthStatus } from '../lib/adapters';
+import {
+  hasNativeChatGpt,
+  nativeChatGptAbortChat,
+  nativeChatGptDisconnect,
+  nativeChatGptGetStatus,
+  nativeChatGptRefresh,
+  nativeChatGptSendChat,
+  nativeChatGptStartAuth,
+  nativeChatGptVerify,
+} from '../lib/nativeChatGpt';
 import type {
   AiProvidersResponse,
   AuthStatus,
@@ -92,6 +102,9 @@ export async function registerAccount(payload: RegisterPayload): Promise<AuthSes
 
 export async function getChatGptOAuthStatus(): Promise<ChatGptOAuthStatus> {
   if (getAppConfig().operatingMode === 'standalone') {
+    if (hasNativeChatGpt()) {
+      return nativeChatGptGetStatus();
+    }
     return getStandaloneChatGptStatus();
   }
   return api.get<ChatGptOAuthStatus>('/oauth/chatgpt/status');
@@ -99,6 +112,17 @@ export async function getChatGptOAuthStatus(): Promise<ChatGptOAuthStatus> {
 
 export async function startChatGptOAuth(redirectUri?: string): Promise<ChatGptOAuthStartResponse> {
   if (getAppConfig().operatingMode === 'standalone') {
+    if (hasNativeChatGpt()) {
+      const res = await nativeChatGptStartAuth();
+      return {
+        state: res.state,
+        status: res.state,
+        authorization_url: res.authorization_url || '',
+        callback_url: res.callback_url || '',
+        oauth_state: '',
+        mode: 'native_android_siwc',
+      };
+    }
     throw new ApiClientError(STANDALONE_CHATGPT_NOTICE, 400, 'STANDALONE_UNSUPPORTED', false);
   }
   const body = redirectUri ? { redirect_uri: redirectUri } : {};
@@ -107,6 +131,9 @@ export async function startChatGptOAuth(redirectUri?: string): Promise<ChatGptOA
 
 export async function verifyChatGptOAuth(): Promise<ChatGptOAuthVerifyResponse> {
   if (getAppConfig().operatingMode === 'standalone') {
+    if (hasNativeChatGpt()) {
+      return nativeChatGptVerify();
+    }
     return {
       ok: false,
       models: [],
@@ -118,6 +145,9 @@ export async function verifyChatGptOAuth(): Promise<ChatGptOAuthVerifyResponse> 
 
 export async function refreshChatGptOAuth(force = false): Promise<ChatGptOAuthStatus> {
   if (getAppConfig().operatingMode === 'standalone') {
+    if (hasNativeChatGpt()) {
+      return nativeChatGptRefresh();
+    }
     throw new ApiClientError(STANDALONE_CHATGPT_NOTICE, 400, 'STANDALONE_UNSUPPORTED', false);
   }
   return api.post<ChatGptOAuthStatus>(
@@ -128,6 +158,9 @@ export async function refreshChatGptOAuth(force = false): Promise<ChatGptOAuthSt
 
 export async function disconnectChatGptOAuth(): Promise<ChatGptOAuthStatus> {
   if (getAppConfig().operatingMode === 'standalone') {
+    if (hasNativeChatGpt()) {
+      return nativeChatGptDisconnect();
+    }
     return getStandaloneChatGptStatus();
   }
   return api.post<ChatGptOAuthStatus>('/oauth/chatgpt/disconnect', {});
@@ -205,6 +238,55 @@ export async function streamChatMessage(
   signal?: AbortSignal
 ): Promise<void> {
   if (getAppConfig().operatingMode === 'standalone') {
+    if (payload.provider === 'chatgpt_oauth' && hasNativeChatGpt()) {
+      const convId = payload.conversation_id || `conv_${Date.now()}`;
+      const userMsgId = `msg_u_${Date.now()}`;
+      const assistantMsgId = `msg_a_${Date.now()}`;
+      onEvent({
+        type: 'meta',
+        data: {
+          conversation_id: convId,
+          user_message_id: userMsgId,
+          assistant_message_id: assistantMsgId,
+          provider: 'chatgpt_oauth',
+          model: payload.model || 'gpt-5',
+        },
+      });
+      const abortListener = () => {
+        void nativeChatGptAbortChat();
+      };
+      signal?.addEventListener('abort', abortListener, { once: true });
+      try {
+        const res = await nativeChatGptSendChat({
+          messages: [{ role: 'user', content: payload.message }],
+          systemPrompt: payload.system_prompt || undefined,
+          model: payload.model || 'gpt-5',
+          onDelta: (text) => onEvent({ type: 'delta', data: { text } }),
+        });
+        onEvent({
+          type: 'done',
+          data: {
+            conversation_id: convId,
+            assistant_message: {
+              id: assistantMsgId,
+              conversation_id: convId,
+              user_id: 'local-user',
+              role: 'assistant',
+              content: res.text,
+              provider: 'chatgpt_oauth',
+              model: res.model,
+              status: 'completed',
+              created_at: new Date().toISOString(),
+            },
+            provider: 'chatgpt_oauth',
+            model: res.model,
+          },
+        });
+        return;
+      } finally {
+        signal?.removeEventListener('abort', abortListener);
+      }
+    }
     const res = await sendChatMessage(payload);
     onEvent({
       type: 'meta',

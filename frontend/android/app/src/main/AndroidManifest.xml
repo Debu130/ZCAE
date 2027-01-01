@@ -24,6 +24,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!--
+              Optional Verified HTTPS Android App Link (for identity-only or registered_client track).
+              Replace app.yourdomain.com with a domain you own that serves /.well-known/assetlinks.json
+              matching com.zcae.app and your APK signing SHA-256 fingerprint:
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="app.yourdomain.com"
+                    android:pathPrefix="/oauth/callback" />
+            </intent-filter>
+            -->
+
         </activity>
 
         <provider
