@@ -11,6 +11,18 @@
 - **Starts ready on-device (Mode B):** Upload PDFs, toggle **Auto AI (free Gemini / Groq / OpenRouter API key)** ↔ **Manual AI (1-click ChatGPT / Gemini handoff)** right on the Home screen, and open native WhatsApp/Gmail/DM drafts with zero server setup.
 - **Optional Mode A (Connected Backend):** Tap **On-Device** in the top bar anytime to connect your local Wi-Fi or tunnel FastAPI backend for OCR, Ollama, Gmail IMAP auto-polling, and optional Baileys sidecar.
 
+### How to Log In & Use ChatGPT
+
+1. **Official Sign in with ChatGPT (No API key — Mode A on PC/Laptop):**
+   - Run `./start.sh` on your computer (starts FastAPI with the required loopback callback `http://127.0.0.1:8000/auth/callback` and Fernet-encrypted token vault).
+   - Open `http://127.0.0.1:5173` on that computer → **AI Chat** or **Home → Connect ChatGPT**.
+   - Sign in on OpenAI's official `auth.openai.com` page using an eligible **ChatGPT Go, Plus, Pro, or Business** account *(Free tier is ineligible per OpenAI's Sign in with ChatGPT policy)*.
+   - You will be redirected back to `/auth/callback` and your status will turn **Connected** — chat right inside ZCAE with no OpenAI API key.
+2. **Android Phone Only (Mode B — No PC/Laptop running):**
+   - OpenAI's official `open_source_local` OAuth requires a loopback callback server (`http://127.0.0.1:8000/auth/callback`), and consumer `chatgpt.com` login scraping/cookies are blocked & unsupported.
+   - To use AI automatically inside **ZCAE.apk** right on your phone, paste a **free API key** from **Google AI Studio (Gemini)**, **Groq**, or **OpenRouter** in **Settings**.
+   - Or flip the **Manual AI** pill on **Home** for 1-tap copy & open in **ChatGPT / Gemini** with zero API keys.
+
 ---
 
 A local-first, zero-cost-first autonomous AI Sales & Deal Closing Agent built with **FastAPI + SQLite (WAL)**, **React 19 + Vite + Tailwind CSS**, **Capacitor Android APK (`ZCAE`)**, and an optional **Node.js Baileys WhatsApp Web sidecar**.
