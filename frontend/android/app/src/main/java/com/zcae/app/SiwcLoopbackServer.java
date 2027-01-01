@@ -28,7 +28,11 @@ public class SiwcLoopbackServer {
 
     public int start() throws Exception {
         InetAddress loopback = InetAddress.getByName("127.0.0.1");
-        serverSocket = new ServerSocket(0, 4, loopback);
+        try {
+            serverSocket = new ServerSocket(1455, 4, loopback);
+        } catch (Exception busy) {
+            serverSocket = new ServerSocket(0, 4, loopback);
+        }
         serverSocket.setSoTimeout(300_000); // 5-minute max consent window
         return serverSocket.getLocalPort();
     }

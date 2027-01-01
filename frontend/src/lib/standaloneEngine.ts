@@ -1509,3 +1509,126 @@ export async function handleStandaloneRequest<T>(
 
   throw new Error(`Standalone Mode B does not support ${verb} ${cleanPath}. Switch to Mode A (Connected Backend) in Settings.`);
 }
+
+/**
+ * Concise snapshot of ZCAE's on-device CRM (leads, services, pipeline stages)
+ * injected into ChatGPT's instructions so it acts as ZCAE's executive brain.
+ */
+export function getStandaloneExecutiveContext(): string {
+  const db = loadDb();
+  const stageCounts: Record<string, number> = {};
+  for (const lead of db.leads) {
+    const s = String(lead.status || 'new');
+    stageCounts[s] = (stageCounts[s] || 0) + 1;
+  }
+  const activeServices = db.services
+    .filter((s) => s.active)
+    .slice(0, 8)
+    .map((s) => s.name);
+  const topLeads = db.leads.slice(0, 5).map((l) => {
+    const bits = [l.business_name, l.category, l.city, `status:${l.status}`].filter(Boolean);
+    return `- ${bits.join(' | ')}`;
+  });
+
+  const lines = [
+    'You are ZCAE (Zero-Cost AI Executive), an autonomous sales & deal-closing assistant inside the ZCAE app.',
+    `On-device CRM snapshot: ${db.leads.length} lead(s), ${db.approvals.length} approval item(s), stages=${JSON.stringify(stageCounts)}.`,
+  ];
+  if (activeServices.length > 0) {
+    lines.push(`Services we offer: ${activeServices.join(', ')}.`);
+  }
+  if (topLeads.length > 0) {
+    lines.push('Recent leads:\n' + topLeads.join('\n'));
+  }
+  lines.push(
+    'Be concise, professional, and actionable. Help draft WhatsApp/email outreach, handle objections, plan follow-ups, and close deals. Never fabricate client facts.'
+  );
+  return lines.join('\n');
+}
+
+export function getStandaloneConversationMessages(
+  conversationId?: string | null
+): Array<{ role: 'user' | 'assistant' | 'system'; content: string }> {
+  if (!conversationId) return [];
+  const db = loadDb();
+  const bag = db as unknown as Record<string, unknown>;
+  const msgs = Array.isArray(bag.aiChatMessages)
+    ? (bag.aiChatMessages as Array<Record<string, unknown>>)
+    : [];
+  return msgs
+    .filter((m) => m.conversation_id === conversationId)
+    .slice(-16)
+    .map((m) => ({
+      role: (m.role === 'assistant' || m.role === 'system' ? m.role : 'user') as
+        | 'user'
+        | 'assistant'
+        | 'system',
+      content: String(m.content || ''),
+    }))
+    .filter((m) => m.content.trim().length > 0);
+}
+
+export function recordStandaloneChatTurn(opts: {
+  conversationId: string;
+  userMessageId: string;
+  assistantMessageId: string;
+  userText: string;
+  assistantText: string;
+  provider: string;
+  model: string;
+  systemPrompt?: string | null;
+}) {
+  const db = loadDb();
+  const bag = db as unknown as Record<string, unknown>;
+  if (!Array.isArray(bag.aiConversations)) bag.aiConversations = [];
+  if (!Array.isArray(bag.aiChatMessages)) bag.aiChatMessages = [];
+  const convs = bag.aiConversations as Array<Record<string, unknown>>;
+  const msgs = bag.aiChatMessages as Array<Record<string, unknown>>;
+  const now = nowIso();
+
+  let conv = convs.find((c) => c.id === opts.conversationId);
+  if (!conv) {
+    conv = {
+      id: opts.conversationId,
+      user_id: 'local-user',
+      title: opts.userText.slice(0, 60) || 'New chat',
+      provider: opts.provider,
+      model: opts.model,
+      system_prompt: opts.systemPrompt || null,
+      created_at: now,
+      updated_at: now,
+    };
+    convs.unshift(conv);
+  } else {
+    conv.updated_at = now;
+    conv.provider = opts.provider;
+    conv.model = opts.model;
+  }
+
+  const userMsg = {
+    id: opts.userMessageId,
+    conversation_id: opts.conversationId,
+    user_id: 'local-user',
+    role: 'user',
+    content: opts.userText,
+    provider: opts.provider,
+    model: opts.model,
+    status: 'completed',
+    created_at: now,
+  };
+  const assistantMsg = {
+    id: opts.assistantMessageId,
+    conversation_id: opts.conversationId,
+    user_id: 'local-user',
+    role: 'assistant',
+    content: opts.assistantText,
+    provider: opts.provider,
+    model: opts.model,
+    status: 'completed',
+    created_at: now,
+  };
+  msgs.push(userMsg, assistantMsg);
+  saveDb(db);
+  return { conv, userMsg, assistantMsg };
+}
+

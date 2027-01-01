@@ -894,6 +894,7 @@ class OpenAIOAuthService:
                             "grant_type": "refresh_token",
                             "refresh_token": refresh_token,
                             "client_id": client_id,
+                            "resource": SIWC_RESOURCE,
                         },
                         headers={
                             "Content-Type": "application/x-www-form-urlencoded",

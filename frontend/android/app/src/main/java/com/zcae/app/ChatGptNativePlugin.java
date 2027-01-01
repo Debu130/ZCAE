@@ -213,6 +213,10 @@ public class ChatGptNativePlugin extends Plugin {
         pendingState = null;
         pendingNonce = null;
         pendingVerifier = null;
+        pendingRedirectUri = null;
+        pendingAccountKey = null;
+        pendingClientId = null;
+        vault.clearPendingAuth();
         call.resolve(buildStatusDto(vault.getActiveAccountKey()));
     }
 
@@ -247,6 +251,15 @@ public class ChatGptNativePlugin extends Plugin {
                 pendingRedirectUri = redirectUri;
                 pendingAccountKey = accountKey;
                 pendingClientId = clientId;
+
+                JSONObject pendingTx = new JSONObject();
+                pendingTx.put("state", pendingState);
+                pendingTx.put("nonce", pendingNonce);
+                pendingTx.put("verifier", pendingVerifier);
+                pendingTx.put("redirect_uri", pendingRedirectUri);
+                pendingTx.put("account_key", pendingAccountKey);
+                pendingTx.put("client_id", pendingClientId);
+                vault.savePendingAuth(pendingTx);
 
                 String challenge = computeS256Challenge(pendingVerifier);
 
@@ -329,6 +342,17 @@ public class ChatGptNativePlugin extends Plugin {
     }
 
     private void handleOAuthCallback(String code, String state, String callbackClientId, String error, String errorDescription) {
+        if (pendingState == null || pendingVerifier == null || pendingRedirectUri == null) {
+            JSONObject savedTx = vault.loadPendingAuth();
+            if (savedTx != null) {
+                if (pendingState == null) pendingState = savedTx.optString("state", null);
+                if (pendingNonce == null) pendingNonce = savedTx.optString("nonce", null);
+                if (pendingVerifier == null) pendingVerifier = savedTx.optString("verifier", null);
+                if (pendingRedirectUri == null) pendingRedirectUri = savedTx.optString("redirect_uri", null);
+                if (pendingAccountKey == null) pendingAccountKey = savedTx.optString("account_key", null);
+                if (pendingClientId == null) pendingClientId = savedTx.optString("client_id", null);
+            }
+        }
         String acctKey = pendingAccountKey != null ? pendingAccountKey : vault.getActiveAccountKey();
         try {
             JSONObject acct = vault.loadAccount(acctKey);
@@ -375,11 +399,13 @@ public class ChatGptNativePlugin extends Plugin {
             String jwksUri = discovery.optString("jwks_uri", "https://auth.openai.com/.well-known/jwks.json");
             String issuer = discovery.optString("issuer", "https://auth.openai.com");
 
+            // OpenAI open-source SIWC requires repeating resource=https://api.openai.com/v1 on every token request
             String form = "grant_type=authorization_code"
                     + "&code=" + URLEncoder.encode(code, "UTF-8")
                     + "&redirect_uri=" + URLEncoder.encode(pendingRedirectUri, "UTF-8")
                     + "&client_id=" + URLEncoder.encode(exchangeClientId, "UTF-8")
-                    + "&code_verifier=" + URLEncoder.encode(pendingVerifier, "UTF-8");
+                    + "&code_verifier=" + URLEncoder.encode(pendingVerifier, "UTF-8")
+                    + "&resource=" + URLEncoder.encode(SIWC_RESOURCE, "UTF-8");
 
             HttpURLConnection conn = (HttpURLConnection) new URL(tokenEndpoint).openConnection();
             conn.setRequestMethod("POST");
@@ -467,6 +493,10 @@ public class ChatGptNativePlugin extends Plugin {
             pendingState = null;
             pendingNonce = null;
             pendingVerifier = null;
+            pendingRedirectUri = null;
+            pendingAccountKey = null;
+            pendingClientId = null;
+            vault.clearPendingAuth();
             emitStatus(acctKey);
             bringAppToFront();
         }
@@ -495,7 +525,8 @@ public class ChatGptNativePlugin extends Plugin {
             String tokenEndpoint = discovery.getString("token_endpoint");
             String form = "grant_type=refresh_token"
                     + "&refresh_token=" + URLEncoder.encode(refreshToken, "UTF-8")
-                    + "&client_id=" + URLEncoder.encode(clientId, "UTF-8");
+                    + "&client_id=" + URLEncoder.encode(clientId, "UTF-8")
+                    + "&resource=" + URLEncoder.encode(SIWC_RESOURCE, "UTF-8");
 
             HttpURLConnection conn = (HttpURLConnection) new URL(tokenEndpoint).openConnection();
             conn.setRequestMethod("POST");
@@ -703,6 +734,16 @@ public class ChatGptNativePlugin extends Plugin {
                                     d.put("text", delta);
                                     notifyListeners("chatDelta", d);
                                 }
+                            } else if ("response.failed".equals(type) || "error".equals(type)) {
+                                JSONObject errObj = evt.optJSONObject("error");
+                                if (errObj == null && evt.optJSONObject("response") != null) {
+                                    errObj = evt.optJSONObject("response").optJSONObject("error");
+                                }
+                                String msg = errObj != null
+                                        ? errObj.optString("message", "OpenAI Responses API stream failed.")
+                                        : evt.optString("message", "OpenAI Responses API stream failed.");
+                                call.reject(msg);
+                                return;
                             }
                         } catch (Exception ignored) {
                             // skip non-JSON keepalive

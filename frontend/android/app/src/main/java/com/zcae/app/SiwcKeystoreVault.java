@@ -195,6 +195,29 @@ public class SiwcKeystoreVault {
         }
     }
 
+    public synchronized void savePendingAuth(JSONObject pending) {
+        try {
+            prefs.edit().putString("pending_oauth_tx_enc", encrypt(pending.toString())).apply();
+        } catch (Exception ignored) {
+            // ignore
+        }
+    }
+
+    public synchronized JSONObject loadPendingAuth() {
+        try {
+            String enc = prefs.getString("pending_oauth_tx_enc", null);
+            if (enc == null || enc.isEmpty()) return null;
+            String json = decrypt(enc);
+            return json == null ? null : new JSONObject(json);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public synchronized void clearPendingAuth() {
+        prefs.edit().remove("pending_oauth_tx_enc").apply();
+    }
+
     public String randomBase64Url(int byteLen) {
         byte[] bytes = new byte[byteLen];
         random.nextBytes(bytes);

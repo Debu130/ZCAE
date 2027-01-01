@@ -11,6 +11,11 @@ import {
   nativeChatGptStartAuth,
   nativeChatGptVerify,
 } from '../lib/nativeChatGpt';
+import {
+  getStandaloneConversationMessages,
+  getStandaloneExecutiveContext,
+  recordStandaloneChatTurn,
+} from '../lib/standaloneEngine';
 import type {
   AiProvidersResponse,
   AuthStatus,
@@ -176,10 +181,36 @@ export async function getAiProviders(): Promise<AiProvidersResponse> {
   const fallback_order = Array.isArray(raw?.fallback_order)
     ? (raw.fallback_order as string[])
     : providers.filter((p) => p.enabled).map((p) => p.name);
-  const preferred_provider =
+  let preferred_provider =
     typeof raw?.preferred_provider === 'string' && raw.preferred_provider
       ? raw.preferred_provider
       : null;
+
+  if (getAppConfig().operatingMode === 'standalone' && hasNativeChatGpt()) {
+    try {
+      const nativeStatus = await nativeChatGptGetStatus();
+      const connected = nativeStatus.state === 'connected' && Boolean(nativeStatus.has_plan_usage_scope);
+      const idx = providers.findIndex((p) => p.name === 'chatgpt_oauth');
+      if (idx >= 0) {
+        providers[idx] = {
+          ...providers[idx],
+          configured: true,
+          enabled: connected || providers[idx].enabled,
+          connection_state: nativeStatus.state,
+          has_plan_usage_scope: nativeStatus.has_plan_usage_scope,
+          plan_type: nativeStatus.plan_type,
+          account_email: nativeStatus.account_email,
+          eligibility_note: nativeStatus.eligibility_note,
+        };
+      }
+      if (connected && (!preferred_provider || preferred_provider === 'manual_handoff')) {
+        preferred_provider = 'chatgpt_oauth';
+      }
+    } catch {
+      // keep fallback metadata if plugin unavailable
+    }
+  }
+
   return { fallback_order, preferred_provider, providers };
 }
 
@@ -242,6 +273,17 @@ export async function streamChatMessage(
       const convId = payload.conversation_id || `conv_${Date.now()}`;
       const userMsgId = `msg_u_${Date.now()}`;
       const assistantMsgId = `msg_a_${Date.now()}`;
+      const modelName = payload.model || 'gpt-5';
+      const priorMessages = getStandaloneConversationMessages(payload.conversation_id);
+      const historyMessages = [
+        ...priorMessages,
+        { role: 'user' as const, content: payload.message },
+      ];
+      const execContext = getStandaloneExecutiveContext();
+      const systemPrompt = payload.system_prompt
+        ? `${execContext}\n\n${payload.system_prompt}`
+        : execContext;
+
       onEvent({
         type: 'meta',
         data: {
@@ -249,7 +291,7 @@ export async function streamChatMessage(
           user_message_id: userMsgId,
           assistant_message_id: assistantMsgId,
           provider: 'chatgpt_oauth',
-          model: payload.model || 'gpt-5',
+          model: modelName,
         },
       });
       const abortListener = () => {
@@ -258,28 +300,40 @@ export async function streamChatMessage(
       signal?.addEventListener('abort', abortListener, { once: true });
       try {
         const res = await nativeChatGptSendChat({
-          messages: [{ role: 'user', content: payload.message }],
-          systemPrompt: payload.system_prompt || undefined,
-          model: payload.model || 'gpt-5',
+          messages: historyMessages,
+          systemPrompt,
+          model: modelName,
           onDelta: (text) => onEvent({ type: 'delta', data: { text } }),
+        });
+        const saved = recordStandaloneChatTurn({
+          conversationId: convId,
+          userMessageId: userMsgId,
+          assistantMessageId: assistantMsgId,
+          userText: payload.message,
+          assistantText: res.text,
+          provider: 'chatgpt_oauth',
+          model: res.model || modelName,
+          systemPrompt: payload.system_prompt || null,
         });
         onEvent({
           type: 'done',
           data: {
             conversation_id: convId,
-            assistant_message: {
-              id: assistantMsgId,
-              conversation_id: convId,
-              user_id: 'local-user',
-              role: 'assistant',
-              content: res.text,
-              provider: 'chatgpt_oauth',
-              model: res.model,
-              status: 'completed',
-              created_at: new Date().toISOString(),
-            },
+            assistant_message: saved.assistantMsg as unknown as ChatStreamEvent['type'] extends never
+              ? never
+              : {
+                  id: string;
+                  conversation_id: string;
+                  user_id: string;
+                  role: 'assistant';
+                  content: string;
+                  provider: string;
+                  model: string;
+                  status: string;
+                  created_at: string;
+                },
             provider: 'chatgpt_oauth',
-            model: res.model,
+            model: res.model || modelName,
           },
         });
         return;
