@@ -80,8 +80,6 @@ export function Composer({
               </option>
               <option value="linkedin_dm">LinkedIn DM</option>
               <option value="instagram_dm">Instagram DM</option>
-              <option value="telegram_stub" disabled>Telegram (Phase 2)</option>
-              <option value="sms_stub" disabled>Android SMS (Phase 2)</option>
             </Select>
           </div>
 

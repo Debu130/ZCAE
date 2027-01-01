@@ -46,8 +46,8 @@ export function BottomNav() {
                 className={cn(
                   'relative flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200 ease-out',
                   isActive
-                    ? 'bg-accent-light text-accent-ink shadow-[0_1px_2px_rgba(26,115,232,0.12)]'
-                    : 'text-[#5F6368] group-hover:bg-black/5'
+                    ? 'bg-gradient-to-r from-[#DBEAFE] to-[#E0E7FF] text-[#1D4ED8] shadow-[0_2px_6px_rgba(37,99,235,0.16)]'
+                    : 'text-[#64748B] group-hover:bg-black/5'
                 )}
               >
                 <Icon className={cn('h-[19px] w-[19px]', isActive && 'stroke-[2.25]')} />
@@ -55,7 +55,7 @@ export function BottomNav() {
               <span
                 className={cn(
                   'text-[11px] leading-none transition-colors',
-                  isActive ? 'font-semibold text-accent-ink' : 'font-medium text-[#5F6368]'
+                  isActive ? 'font-semibold text-[#1D4ED8]' : 'font-medium text-[#64748B]'
                 )}
               >
                 {label}

@@ -87,11 +87,11 @@ export function AiBrainSwitch() {
         </button>
       </div>
 
-      {/* Material 3 Segmented Pill Switch */}
+      {/* Vibrant Material You Segmented Pill Switch */}
       <div
         role="tablist"
         aria-label="AI Brain mode switch"
-        className="grid grid-cols-2 rounded-full bg-surface-tonal p-1 border border-[#E0E2EC]"
+        className="grid grid-cols-2 gap-1 rounded-full bg-gradient-to-r from-[#EEF2FF] to-[#F3E8FF] p-1 border border-indigo-100"
       >
         <button
           type="button"
@@ -101,11 +101,11 @@ export function AiBrainSwitch() {
           className={cn(
             'flex items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-semibold transition-all duration-200',
             isAuto
-              ? 'bg-white text-accent-ink shadow-sm ring-1 ring-black/5'
-              : 'text-[#5F6368] hover:text-[#1F1F1F]'
+              ? 'bg-gradient-to-r from-[#2563EB] to-[#4F46E5] text-white shadow-[0_3px_10px_rgba(37,99,235,0.28)]'
+              : 'text-[#475569] hover:text-[#1E293B]'
           )}
         >
-          <Sparkles className={cn('h-3.5 w-3.5', isAuto ? 'text-gblue' : 'text-[#5F6368]')} />
+          <Sparkles className={cn('h-3.5 w-3.5', isAuto ? 'text-sky-100' : 'text-[#64748B]')} />
           <span>Auto AI (API)</span>
         </button>
 
@@ -117,11 +117,11 @@ export function AiBrainSwitch() {
           className={cn(
             'flex items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-semibold transition-all duration-200',
             !isAuto
-              ? 'bg-white text-accent-ink shadow-sm ring-1 ring-black/5'
-              : 'text-[#5F6368] hover:text-[#1F1F1F]'
+              ? 'bg-gradient-to-r from-[#7C3AED] to-[#A855F7] text-white shadow-[0_3px_10px_rgba(124,58,237,0.28)]'
+              : 'text-[#475569] hover:text-[#1E293B]'
           )}
         >
-          <ExternalLink className={cn('h-3.5 w-3.5', !isAuto ? 'text-gblue' : 'text-[#5F6368]')} />
+          <ExternalLink className={cn('h-3.5 w-3.5', !isAuto ? 'text-fuchsia-100' : 'text-[#64748B]')} />
           <span>Manual AI</span>
         </button>
       </div>

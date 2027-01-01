@@ -419,7 +419,9 @@ async function callStandaloneAi(
   prompt: string,
   systemPrompt: string,
   task: string,
-  leadId: number | null = null
+  leadId: number | null = null,
+  providerOverride?: string,
+  modelOverride?: string | null
 ): Promise<{ text: string; provider: string; model: string }> {
   const cfg = getAppConfig();
   const db = loadDb();
@@ -428,9 +430,18 @@ async function callStandaloneAi(
     throw new Error('MANUAL_MODE_ACTIVE');
   }
 
-  const provider = cfg.standaloneProvider;
+  const normalizedOverride =
+    providerOverride === 'custom_openai' ? 'custom' : providerOverride;
+  const provider =
+    normalizedOverride &&
+    (normalizedOverride === 'gemini' ||
+      normalizedOverride === 'groq' ||
+      normalizedOverride === 'openrouter' ||
+      normalizedOverride === 'custom')
+      ? normalizedOverride
+      : cfg.standaloneProvider;
   const meta = STANDALONE_PROVIDER_META[provider];
-  const model = cfg.standaloneModel.trim() || meta.defaultModel;
+  const model = (modelOverride || '').trim() || cfg.standaloneModel.trim() || meta.defaultModel;
   const apiKey = cfg.standaloneApiKey.trim();
 
   if (!apiKey && provider !== 'custom') {
@@ -1357,13 +1368,15 @@ export async function handleStandaloneRequest<T>(
     const startMs = Date.now();
     let replyText = '';
     if (provider === 'manual_handoff') {
-      const encoded = encodeURIComponent(message.slice(0, 1500));
-      replyText = `Manual handoff prepared. Open your preferred AI in a browser tab with this prompt:\n\n- ChatGPT: https://chatgpt.com/?q=${encoded}\n- Gemini: https://gemini.google.com/app?q=${encoded}`;
+      replyText = `Ready for Manual AI handoff! Copy your prompt and open Gemini or ChatGPT from the Home screen switch, then paste the reply right back into ZCAE.`;
     } else {
       const aiRes = await callStandaloneAi(
         message,
         String(p.system_prompt || 'You are ZCAE, a helpful, concise executive AI assistant.'),
-        'chat'
+        'chat',
+        null,
+        provider,
+        p.model ? String(p.model) : null
       );
       replyText = aiRes.text;
     }

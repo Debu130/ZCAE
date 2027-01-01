@@ -13,12 +13,21 @@ interface KpiCardProps {
 }
 
 const ACCENT_ICON_BG: Record<NonNullable<KpiCardProps['accent']>, string> = {
-  slate: 'bg-slate-100 text-slate-600',
-  indigo: 'bg-indigo-50 text-indigo-600',
-  emerald: 'bg-emerald-50 text-emerald-600',
-  amber: 'bg-amber-50 text-amber-600',
-  sky: 'bg-sky-50 text-sky-600',
-  rose: 'bg-rose-50 text-rose-600',
+  slate: 'bg-gradient-to-br from-slate-100 to-slate-200/80 text-slate-700',
+  indigo: 'bg-gradient-to-br from-indigo-100 to-violet-100 text-indigo-700',
+  emerald: 'bg-gradient-to-br from-emerald-100 to-teal-100 text-emerald-700',
+  amber: 'bg-gradient-to-br from-amber-100 to-orange-100 text-amber-700',
+  sky: 'bg-gradient-to-br from-sky-100 to-blue-100 text-blue-700',
+  rose: 'bg-gradient-to-br from-rose-100 to-pink-100 text-rose-700',
+};
+
+const ACCENT_TOP_BAR: Record<NonNullable<KpiCardProps['accent']>, string> = {
+  slate: 'from-slate-300 to-slate-400',
+  indigo: 'from-indigo-500 to-violet-500',
+  emerald: 'from-emerald-500 to-teal-500',
+  amber: 'from-amber-400 to-orange-500',
+  sky: 'from-sky-400 to-blue-500',
+  rose: 'from-rose-400 to-pink-500',
 };
 
 export function KpiCard({
@@ -32,15 +41,21 @@ export function KpiCard({
   const inner = (
     <div
       className={cn(
-        'group flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-card transition-all',
-        to && 'hover:border-indigo-300 hover:shadow-md'
+        'group relative overflow-hidden flex h-full flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-card transition-all duration-200 ease-out',
+        to && 'hover:-translate-y-0.5 hover:border-indigo-300/80 hover:shadow-[0_6px_18px_rgba(37,99,235,0.08)]'
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-xs font-medium text-slate-500">{label}</span>
+      <div
+        className={cn(
+          'absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r opacity-90',
+          ACCENT_TOP_BAR[accent]
+        )}
+      />
+      <div className="flex items-start justify-between gap-2 pt-0.5">
+        <span className="text-xs font-medium text-slate-600">{label}</span>
         <div
           className={cn(
-            'flex h-8 w-8 items-center justify-center rounded-lg shrink-0',
+            'flex h-8 w-8 items-center justify-center rounded-xl shrink-0 shadow-sm',
             ACCENT_ICON_BG[accent]
           )}
         >

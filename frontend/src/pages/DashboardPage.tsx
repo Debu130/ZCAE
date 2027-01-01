@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Users,
   Send,
@@ -7,7 +8,9 @@ import {
   Trophy,
   ShieldAlert,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react';
+import { ZcaeLogo } from '../components/ui/ZcaeLogo';
 import { RateWarningBanner } from '../components/dashboard/RateWarningBanner';
 import { AiBrainSwitch } from '../components/dashboard/AiBrainSwitch';
 import { AiProviderSearch } from '../components/dashboard/AiProviderSearch';
@@ -179,6 +182,45 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      {/* Vibrant Executive Hero Card */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1E40AF] via-[#4F46E5] to-[#7C3AED] p-5 text-white shadow-[0_10px_30px_rgba(79,70,229,0.22)]">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/15 blur-2xl" />
+        <div className="pointer-events-none absolute -bottom-12 left-1/3 h-36 w-36 rounded-full bg-sky-300/20 blur-2xl" />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <ZcaeLogo size={46} className="shrink-0 ring-2 ring-white/40 shadow-lg" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-bold tracking-tight text-white">ZCAE Executive</h2>
+                <span className="inline-flex items-center rounded-full bg-white/20 backdrop-blur-sm px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                  {isStandalone ? 'On-Device' : 'Connected'}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-indigo-100/95">
+                Zero-cost AI sales brain, outreach &amp; deal tracking in one smooth workspace.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              to="/chat"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#3730A3] shadow-sm hover:bg-indigo-50 transition-colors"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#4F46E5]" />
+              <span>AI Chat</span>
+            </Link>
+            <Link
+              to="/leads"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/30 backdrop-blur-sm px-4 py-2 text-xs font-semibold text-white hover:bg-white/25 transition-colors"
+            >
+              <Users className="h-3.5 w-3.5" />
+              <span>Leads</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+
       <AiBrainSwitch />
       <AiProviderSearch apiOffline={!isStandalone && apiOffline} />
       <RateWarningBanner warning={overview.rate_warning} />

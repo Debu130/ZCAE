@@ -9,6 +9,7 @@ import { AlertsBookingTab } from '../components/settings/AlertsBookingTab';
 import { OutreachLimitsTab } from '../components/settings/OutreachLimitsTab';
 import { SecurityTab } from '../components/settings/SecurityTab';
 import { ModeConfigCard } from '../components/settings/ModeConfigCard';
+import { useAppConfig } from '../hooks/useAppConfig';
 import { api } from '../lib/apiClient';
 import { adaptSettingsFromApi } from '../lib/adapters';
 import type { AppSettings } from '../types/api';
@@ -73,11 +74,17 @@ const DEFAULT_SETTINGS: AppSettings = {
 };
 
 export function SettingsPage() {
+  const { config } = useAppConfig();
+  const isStandalone = config.operatingMode === 'standalone';
   const [tab, setTab] = useState<SettingsTabKey>('ai_hub');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    if (isStandalone) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const data = await api.get<unknown>('/settings');
@@ -89,7 +96,7 @@ export function SettingsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isStandalone]);
 
   useEffect(() => {
     void load();
@@ -98,30 +105,35 @@ export function SettingsPage() {
   return (
     <div className="space-y-5">
       <ModeConfigCard />
-      <Tabs
-        variant="underline"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'ai_hub', label: 'AI Hub', icon: <Cpu className="h-3.5 w-3.5" /> },
-          { value: 'gmail', label: 'Gmail', icon: <Mail className="h-3.5 w-3.5" /> },
-          { value: 'baileys', label: 'Baileys Sidecar', icon: <Smartphone className="h-3.5 w-3.5" /> },
-          { value: 'alerts', label: 'Alerts & Booking', icon: <Bell className="h-3.5 w-3.5" /> },
-          { value: 'limits', label: 'Outreach Limits', icon: <Gauge className="h-3.5 w-3.5" /> },
-          { value: 'security', label: 'Security', icon: <Lock className="h-3.5 w-3.5" /> },
-        ]}
-      />
 
-      {loading && tab !== 'ai_hub' ? (
-        <Skeleton className="h-72 w-full rounded-xl" />
-      ) : (
+      {!isStandalone && (
         <>
-          {tab === 'ai_hub' && <AiHubTab />}
-          {tab === 'gmail' && <GmailTab settings={settings} onSaved={load} />}
-          {tab === 'baileys' && <BaileysTab settings={settings} onSaved={load} />}
-          {tab === 'alerts' && <AlertsBookingTab settings={settings} onSaved={load} />}
-          {tab === 'limits' && <OutreachLimitsTab settings={settings} onSaved={load} />}
-          {tab === 'security' && <SecurityTab settings={settings} onSaved={load} />}
+          <Tabs
+            variant="underline"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'ai_hub', label: 'AI Hub', icon: <Cpu className="h-3.5 w-3.5" /> },
+              { value: 'gmail', label: 'Gmail', icon: <Mail className="h-3.5 w-3.5" /> },
+              { value: 'baileys', label: 'Baileys Sidecar', icon: <Smartphone className="h-3.5 w-3.5" /> },
+              { value: 'alerts', label: 'Alerts & Booking', icon: <Bell className="h-3.5 w-3.5" /> },
+              { value: 'limits', label: 'Outreach Limits', icon: <Gauge className="h-3.5 w-3.5" /> },
+              { value: 'security', label: 'Security', icon: <Lock className="h-3.5 w-3.5" /> },
+            ]}
+          />
+
+          {loading && tab !== 'ai_hub' ? (
+            <Skeleton className="h-72 w-full rounded-xl" />
+          ) : (
+            <>
+              {tab === 'ai_hub' && <AiHubTab />}
+              {tab === 'gmail' && <GmailTab settings={settings} onSaved={load} />}
+              {tab === 'baileys' && <BaileysTab settings={settings} onSaved={load} />}
+              {tab === 'alerts' && <AlertsBookingTab settings={settings} onSaved={load} />}
+              {tab === 'limits' && <OutreachLimitsTab settings={settings} onSaved={load} />}
+              {tab === 'security' && <SecurityTab settings={settings} onSaved={load} />}
+            </>
+          )}
         </>
       )}
     </div>

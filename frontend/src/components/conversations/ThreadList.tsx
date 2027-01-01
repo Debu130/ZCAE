@@ -6,15 +6,13 @@ import { formatRelativeTime } from '../../lib/format';
 import { cn } from '../../lib/cn';
 import type { ChannelType, ConversationThread } from '../../types/api';
 
-const CHANNEL_FILTERS: { key: 'all' | ChannelType; label: string; disabled?: boolean }[] = [
+const CHANNEL_FILTERS: { key: 'all' | ChannelType; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'gmail', label: 'Gmail' },
   { key: 'whatsapp_click', label: 'wa.me' },
   { key: 'whatsapp_baileys', label: 'Baileys' },
   { key: 'linkedin_dm', label: 'LinkedIn' },
   { key: 'instagram_dm', label: 'Instagram' },
-  { key: 'telegram_stub', label: 'Telegram (P2)', disabled: true },
-  { key: 'sms_stub', label: 'SMS (P2)', disabled: true },
 ];
 
 interface ThreadListProps {
@@ -49,20 +47,16 @@ export function ThreadList({
             className="pl-8 h-8 text-xs"
           />
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1.5">
           {CHANNEL_FILTERS.map((cf) => (
             <button
               key={cf.key}
               type="button"
-              disabled={cf.disabled}
-              title={cf.disabled ? 'Phase-2 stub (not active in v1)' : undefined}
               onClick={() => onChannelChange(cf.key)}
               className={cn(
-                'rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors',
-                cf.disabled
-                  ? 'border-dashed border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed'
-                  : channelFilter === cf.key
-                  ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                'rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition-all',
+                channelFilter === cf.key
+                  ? 'border-indigo-400 bg-indigo-50 text-indigo-700 shadow-sm'
                   : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
               )}
             >
