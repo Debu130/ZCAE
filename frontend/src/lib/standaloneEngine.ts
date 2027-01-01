@@ -1155,10 +1155,16 @@ export async function handleStandaloneRequest<T>(
     const activeOrder = Array.isArray(settingsBag.ai_fallback_order)
       ? (settingsBag.ai_fallback_order as string[])
       : storedOrder;
-    const preferredProvider =
+    const rawPreferred =
       typeof settingsBag.preferred_ai_provider === 'string' && settingsBag.preferred_ai_provider
         ? settingsBag.preferred_ai_provider
         : null;
+    const defaultStandaloneName =
+      cfg.standaloneProvider === 'custom' ? 'custom_openai' : cfg.standaloneProvider;
+    const preferredProvider =
+      rawPreferred && rawPreferred !== 'chatgpt_oauth'
+        ? rawPreferred
+        : defaultStandaloneName;
     const providerIds = ['gemini', 'groq', 'openrouter', 'custom'] as const;
     const chatgptEntry = {
       name: 'chatgpt_oauth',

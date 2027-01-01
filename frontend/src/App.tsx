@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './hooks/useAuth';
@@ -6,6 +6,7 @@ import { useAppConfig } from './hooks/useAppConfig';
 import { ToastProvider } from './hooks/useToast';
 import { ToastContainer } from './components/ui/Toast';
 import { ZcaeLogo } from './components/ui/ZcaeLogo';
+import { ZcaeIntro, shouldShowIntro } from './components/intro/ZcaeIntro';
 import { AppShell } from './components/layout/AppShell';
 import { initNativeShell } from './lib/native';
 
@@ -74,8 +75,14 @@ function AuthGate() {
 }
 
 export default function App() {
+  const [showIntro, setShowIntro] = useState<boolean>(() => shouldShowIntro());
+
   useEffect(() => {
     void initNativeShell();
+  }, []);
+
+  const handleIntroDone = useCallback(() => {
+    setShowIntro(false);
   }, []);
 
   return (
@@ -83,6 +90,7 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <AuthGate />
+          {showIntro && <ZcaeIntro onFinish={handleIntroDone} />}
           <ToastContainer />
         </AuthProvider>
       </ToastProvider>

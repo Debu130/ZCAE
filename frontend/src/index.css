@@ -109,13 +109,67 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .zcae-page-enter {
-    animation: none;
+  .zcae-page-enter,
+  .zcae-orbit-slow,
+  .zcae-orbit-reverse,
+  .zcae-ring-pulse,
+  .zcae-hat-drop,
+  .zcae-letter-in,
+  .zcae-tagline-in,
+  .zcae-orb-a,
+  .zcae-orb-b {
+    animation: none !important;
   }
   button:not(:disabled):active {
     transform: none;
   }
 }
+
+@keyframes zcae-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes zcae-spin-reverse {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes zcae-hat-drop {
+  0% { opacity: 0; transform: translateY(-28px) scale(0.84) rotate(-4deg); }
+  62% { opacity: 1; transform: translateY(4px) scale(1.03) rotate(1deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+@keyframes zcae-ring-pulse {
+  0% { transform: scale(0.88); opacity: 0.55; }
+  70% { transform: scale(1.42); opacity: 0; }
+  100% { transform: scale(1.42); opacity: 0; }
+}
+
+@keyframes zcae-letter-in {
+  0% { opacity: 0; transform: translateY(10px) scale(0.92); filter: blur(4px); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+@keyframes zcae-tagline-in {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes zcae-orb-drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(18px, -14px) scale(1.08); }
+}
+
+.zcae-orbit-slow { animation: zcae-spin-slow 9s linear infinite; }
+.zcae-orbit-reverse { animation: zcae-spin-reverse 6.5s linear infinite; }
+.zcae-hat-drop { animation: zcae-hat-drop 760ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.zcae-ring-pulse { animation: zcae-ring-pulse 1.8s ease-out infinite; }
+.zcae-letter-in { animation: zcae-letter-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.zcae-tagline-in { animation: zcae-tagline-in 560ms cubic-bezier(0.22, 1, 0.36, 1) 620ms both; }
+.zcae-orb-a { animation: zcae-orb-drift 7s ease-in-out infinite; }
+.zcae-orb-b { animation: zcae-orb-drift 8.5s ease-in-out infinite reverse; }
 
 /* Subtle Material scrollbars */
 ::-webkit-scrollbar {
